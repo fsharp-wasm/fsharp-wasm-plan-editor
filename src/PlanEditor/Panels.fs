@@ -9,6 +9,7 @@ open FSharp.Gui
 open FSharp.Wasm.Data
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
+open FSharp.Wasm.Markdown
 
 module Panels =
 
@@ -107,7 +108,8 @@ module Panels =
                   Label = Screen.ellipsis ui ui.Theme.FontSize (width - 90.0f - float32 depth * 18.0f) x.Title
                   Detail = ""
                   Children = (x.Comments |> List.map (commentNode ui width (depth + 1))) @ (x.Sections |> List.map (section (depth + 1))) }
-            let top = Sections.tree { s.Review.Snapshot with Comments = listed }
+            let snapshot = { s.Review.Snapshot with Comments = listed }
+            let top = Sections.tree (Outline.headings (s.Caches.Parsed.Get snapshot.Lines)) snapshot
             (top.Comments |> List.map (commentNode ui width 0)) @ (top.Sections |> List.map (section 0))
 
     /// A heading starts open, the replies of a comment closed.

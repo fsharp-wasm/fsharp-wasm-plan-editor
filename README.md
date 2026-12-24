@@ -49,7 +49,7 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 - An imported document loses what Markdown cannot say (colours, fonts, layout) and the pictures themselves, and there is no export back to DOCX or PDF.
 - A PDF says where glyphs stand, not what they are: tables come out as lines, unusual layouts may need a tidy-up, scanned pages (no text) and encrypted files are not read.
 - Sharing is between the tabs of one browser; there is no server yet that carries it to another machine (`Replica` needs only a channel for bytes).
-- A long document gets slow to type in: 65 to 100 ms a key at 64 pages (2000 lines), against one frame (17 to 19 ms) at a page (measured 2026-12-24 in headless Chromium, while the machine was also building).
+- At 64 pages (2000 lines) a key takes 21 to 23 ms to the next frame in the median (29 ms for Enter), against 17 ms at a page: every change still parses the whole text, though only the blocks that read differently are set again (measured 2026-12-24 in headless Chromium, while a test suite was also running).
 - A single line of more than 64 KiB (UTF-8) cannot be sent to other tabs; the editor says so.
 
 ## Licence
