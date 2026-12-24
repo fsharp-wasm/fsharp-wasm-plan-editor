@@ -226,7 +226,7 @@ let main argv =
     check "a document is opened again as it was saved" ((review ()).Name = "Plan" && (review ()).Comments.Length = 3)
 
     // ---- a Word document with comments -----------------------------------------------------------
-    let fixture = Path.Combine(__SOURCE_DIRECTORY__, "..", "fixtures", "review.docx")
+    let fixture = Path.Combine(AppContext.BaseDirectory, "review.docx")
     chosen <- "review.docx", ""
     chosenBytes <- Some(File.ReadAllBytes fixture)
     chord "Ctrl+O"

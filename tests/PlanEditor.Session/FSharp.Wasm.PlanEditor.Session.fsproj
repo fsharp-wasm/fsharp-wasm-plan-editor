@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.fs" />
+    <!-- beside the test, not looked up by the path of its source: a CI build maps that away -->
+    <None Include="../fixtures/review.*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/PlanEditor/FSharp.Wasm.PlanEditor.fsproj" />
