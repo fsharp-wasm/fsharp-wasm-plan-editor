@@ -162,6 +162,16 @@ try {
   check('and with its comments on their passages', state.raw.includes('Ann: Name the date.') && state.raw.includes('Bob: One day is enough.') && state.raw.includes('two days'), state.raw.slice(0, 600));
   if (shots) await page.screenshot({ path: `${shots}/9c-word.png` });
 
+  // and a PDF with annotations
+  const pdf = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await pdf).setFiles(fileURLToPath(new URL('../fixtures/review.pdf', import.meta.url)));
+  await page.waitForTimeout(600);
+  await quiet();
+  state = await kept();
+  check('a PDF is imported with its text and its annotations', state.raw.includes('- write the guide') && state.raw.includes('Bob: Remove this.'), state.raw.slice(0, 600));
+  if (shots) await page.screenshot({ path: `${shots}/9d-pdf.png` });
+
   // a window of a phone
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(400);

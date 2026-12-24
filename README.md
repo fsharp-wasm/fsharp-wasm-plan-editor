@@ -10,7 +10,7 @@ compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fshar
   The comments are a tree under the headings of the document, or a list in the order of the text.
 - **To the AI and back**: copy or download the review as instructions with the marked text (`Ctrl+Shift+C`), the instructions alone, the marked text, the Markdown or a review file (JSON).
   Paste the answer (`Ctrl+Shift+V`): a verdict per comment, the changes nobody asked for, and the choice to apply only what was asked. One undo takes a revision back.
-- **Documents**: kept in the browser and saved by themselves; open `.md` files, review files and Word documents. A DOCX comes in as Markdown (headings, emphasis, links, lists, tables, code, quotes, footnotes) and its comments stay comments on the same passages, with their replies and what was marked done (`FSharp.Wasm.Docx`, no .NET library and no JavaScript in it).
+- **Documents**: kept in the browser and saved by themselves; open `.md` files, review files, Word documents and PDFs. A DOCX comes in as Markdown (headings, emphasis, links, lists, tables, code, quotes, footnotes) and its comments stay comments on the same passages, with their replies and what was marked done. A PDF is read back into paragraphs, headings, lists and code from where its glyphs stand; highlights, notes, strike-outs and carets become comments that ask for a change, a removal or an addition. Both readers are `FSharp.Wasm.Documents`, with no .NET library and no JavaScript in them.
 - **Two tabs, one document**: they stay in step while you type, over the Ghost protocol (`FSharp.Wasm.Server.Graph`: the patches of the data layer as GGBP) on a `BroadcastChannel`. Undo takes back your own steps only.
 
 `Ctrl+K` lists every command, `F1` every key.
@@ -46,7 +46,8 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 
 - Text arrives as key presses: input methods (CJK), the emoji picker, dead keys on some systems and the keyboards of phones do not reach the canvas.
 - Documents live in `localStorage` of the browser (a few megabytes per origin).
-- PDF cannot be opened. A DOCX loses what Markdown cannot say (colours, fonts, layout) and the pictures themselves; there is no export back to DOCX.
+- An imported document loses what Markdown cannot say (colours, fonts, layout) and the pictures themselves, and there is no export back to DOCX or PDF.
+- A PDF says where glyphs stand, not what they are: tables come out as lines, unusual layouts may need a tidy-up, scanned pages (no text) and encrypted files are not read.
 - Sharing is between the tabs of one browser; there is no server yet that carries it to another machine (`Replica` needs only a channel for bytes).
 - A single line of more than 64 KiB (UTF-8) cannot be sent to other tabs; the editor says so.
 

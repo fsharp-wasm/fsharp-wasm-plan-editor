@@ -5,7 +5,7 @@ open FSharp.Wasm.Edit
 open FSharp.Wasm.Markdown
 open FSharp.Wasm.Review
 open FSharp.Wasm.Server
-open FSharp.Wasm.Docx
+open FSharp.Wasm.Documents
 open FSharp.Wasm.Store
 
 /// A way to the others that have one document open: what one posts they hear, later and in its order.
@@ -198,7 +198,7 @@ type Session(store: Store, now: unit -> int64, join: string -> (byte[] -> unit) 
         | Ok s -> create s.Name s.Lines s.Comments
         | Error _ -> create name (Lines.ofText text) []
 
-    /// A new document from a Word document: its text as Markdown, its comments as comments on the same passages (a change asked for), with replies and what was done.
+    /// A new document from a Word or PDF document: its text as Markdown, its comments as comments on the same passages, with replies and what was done.
     member _.Import(name: string, document: Document) =
         let taken = Review(actor, name, Lines.toText document.Lines)
         // who wrote what is said when more than one person did
@@ -206,7 +206,12 @@ type Session(store: Store, now: unit -> int64, join: string -> (byte[] -> unit) 
         let signed (note: Note) = if note.Author = "" then note.Body else note.Author + ": " + note.Body
         for r in document.Remarks do
             let body = if several then signed r.Note else r.Note.Body
-            let id = taken.Add(Some { From = r.From; To = r.To }, Kind.Change, body, You, r.Note.Created)
+            let kind =
+                match r.Wish with
+                | Wish.Change -> Kind.Change
+                | Wish.Remove -> Kind.Remove
+                | Wish.Add -> Kind.Add
+            let id = taken.Add(Some { From = r.From; To = r.To }, kind, body, You, r.Note.Created)
             for reply in r.Replies do taken.Reply(id, You, signed reply, reply.Created)
             if r.Done then taken.SetStatus(id, Done)
         create name taken.Lines taken.Comments

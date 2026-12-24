@@ -239,6 +239,13 @@ let main argv =
     chosenBytes <- Some [| 1uy; 2uy; 3uy |]
     chord "Ctrl+O"
     check "a damaged file is said to be one, and nothing changes" ((review ()).Name = "review" && app.Model.Toast <> ValueNone)
+    chosen <- "review.pdf", ""
+    chosenBytes <- Some(File.ReadAllBytes(Path.ChangeExtension(fixture, ".pdf")))
+    chord "Ctrl+O"
+    let pdf = review ()
+    check "a PDF is a new one too, its layout read back into Markdown" (pdf.Lines.[0] = "# Rollout" && pdf.Lines |> Array.contains "We ship the editor **next month** to the team." && pdf.Lines |> Array.contains "- write the guide")
+    check "its highlights and strike-outs are comments of their kind, on their words" (pdf.Comments |> List.map (fun c -> c.Kind, c.Body, c.Quote) = [ Kind.Change, "Ann: Name the date.", "next month"; Kind.Remove, "Bob: Remove this.", "two days" ])
+    shot "plan-13-pdf"
     chosenBytes <- None
     app.Dispatch(OpenDocument release.Id)
 
@@ -246,7 +253,7 @@ let main argv =
     for _ in 1 .. 12 do frame None
     let again = App(text, effects)
     check "a second start opens the same document with its comments" (again.Review.Name = "Plan" && again.Review.Comments.Length = 3 && again.Review.Lines = lines ())
-    check "and knows all the documents" (again.Documents.Length = 4)
+    check "and knows all the documents" (again.Documents.Length = 5)
 
     // ---- two places with one document open, over a channel that delivers later ------------------------
     let shared = Store.memory ()

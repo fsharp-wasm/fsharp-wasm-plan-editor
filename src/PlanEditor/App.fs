@@ -8,7 +8,7 @@ open FSharp.Gui
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
 open FSharp.Wasm.Store
-open FSharp.Wasm.Docx
+open FSharp.Wasm.Documents
 
 /// What the editor asks of its host.
 type Effects =
@@ -235,6 +235,12 @@ type App(text: ITextEngine, effects: Effects) =
 
     let importEndings = ".md,.markdown,.txt,.json"
 
+    /// Documents of others, read as Markdown with what was written beside them.
+    let documentReaders = [ ".docx", Docx.read; ".pdf", Pdf.read ]
+
+    let readerOf (name: string) =
+        documentReaders |> List.tryFind (fun (ending, _) -> name.ToLowerInvariant().EndsWith ending) |> Option.map snd
+
     /// A file that is text, as text: UTF-8, without a byte order mark.
     let textOf (content: byte[]) =
         let text = System.Text.Encoding.UTF8.GetString content
@@ -338,15 +344,17 @@ type App(text: ITextEngine, effects: Effects) =
             session.Remove id
             notify "Document deleted"
         | ImportFile ->
-            effects.Pick (importEndings + ",.docx") (fun name content ->
-                if name.ToLowerInvariant().EndsWith ".docx" then this.Dispatch(ImportedWord(name, content))
-                else this.Dispatch(Imported(name, textOf content)))
+            let endings = String.concat "," (importEndings :: List.map fst documentReaders)
+            effects.Pick endings (fun name content ->
+                match readerOf name with
+                | Some read -> this.Dispatch(ImportedDocument(name, read content))
+                | None -> this.Dispatch(Imported(name, textOf content)))
         | Imported(name, content) ->
             session.New(titleOf name, content)
             model <- { model with Area = Write; Ui = focus "source" }
             notify ("Opened " + name)
-        | ImportedWord(name, content) ->
-            match Docx.read content with
+        | ImportedDocument(name, result) ->
+            match result with
             | Ok document ->
                 session.Import(titleOf name, document)
                 model <- { model with Area = Write; Ui = focus "source" }

@@ -1,6 +1,7 @@
 /// What the screen shows of a review that is being worked on.  The text and its comments are not here: they are the `Review` of the session (the data layer); this is what would be lost without harm.
 namespace FSharp.Wasm.PlanEditor
 
+open FSharp.Wasm.Documents
 open FSharp.Gui
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
@@ -163,8 +164,8 @@ type Msg =
     | RemoveDocument of string
     | ImportFile
     | Imported of name: string * text: string
-    /// a Word document that was chosen
-    | ImportedWord of name: string * content: byte[]
+    /// a Word or PDF document that was chosen, as it was read
+    | ImportedDocument of name: string * result: Result<Document, string>
     | DownloadDocument
     // to the model of language and back
     | CopyOutput of Output
