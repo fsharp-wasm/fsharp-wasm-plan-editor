@@ -1,0 +1,15 @@
+{
+  "name": "fsharp-wasm-plan-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Markdown plan editor with comments that are instructions for a model of language, in F# as WebAssembly GC",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "serve": "node build/serve.mjs",
+    "test:e2e": "node tests/e2e/editor.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.59.1"
+  }
+}

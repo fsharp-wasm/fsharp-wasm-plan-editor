@@ -1,0 +1,130 @@
+// End-to-end: the plan editor, compiled from F# to WasmGC (dist/PlanEditor.wasm), runs in a real Chromium.  It draws everything on one canvas, so it is driven by keys and pointer events,
+// and judged by what it keeps (localStorage), what it puts on the clipboard and what it draws.  The logic itself is checked by tests/PlanEditor.Session under .NET.
+//   bash build/build.sh && node tests/e2e/editor.mjs [shots-dir]
+import { fileURLToPath } from 'node:url';
+import { serve, launch, checker } from '../../lib/runtime/tests/e2e/lib.mjs';
+
+const shots = process.argv[2];
+const { server, base } = await serve(fileURLToPath(new URL('../..', import.meta.url)));
+const { check, failures } = checker();
+const { browser, page, errors } = await launch();
+
+const PREFIX = 'fsharp-wasm.plan-editor/';
+const kept = () => page.evaluate((prefix) => {
+  const index = JSON.parse(localStorage.getItem(prefix + 'projects') ?? 'null');
+  if (!index) return null;
+  const list = index.body ?? index.data ?? index;
+  return { raw: localStorage.getItem(prefix + 'project/' + list.current) ?? '', current: list.current, count: list.items.length };
+}, PREFIX);
+const quiet = () => page.waitForTimeout(1200);   // the autosave waits 700 ms
+const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await page.waitForTimeout(40); } };
+const type = async (text) => {
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (i) await press('Enter');
+    if (lines[i]) await page.keyboard.type(lines[i], { delay: 8 });
+  }
+  await page.waitForTimeout(80);
+};
+// a key of a keyboard with another layout: Playwright inserts such a character without a key, a German keyboard presses it
+const layoutKey = (key) => page.evaluate((k) => document.getElementById('gfx').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), key);
+const picture = async (name) => { await page.waitForTimeout(250); if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+
+const open = async () => {
+  await page.goto(`${base}/web/`);
+  await page.waitForFunction(() => document.getElementById('status-banner').hidden || /✗|Error/.test(document.getElementById('status')?.textContent ?? ''), null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+};
+
+try {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open();
+  check('the module loads', await page.evaluate(() => document.getElementById('status-banner').hidden), await page.textContent('#status'));
+  await quiet();
+  let state = await kept();
+  check('the first start makes and keeps the welcome document', state?.count === 1 && state.raw.includes('Welcome to the plan editor'), JSON.stringify(state)?.slice(0, 120));
+  await picture('1-welcome');
+
+  // into the source, and type a document over the welcome text
+  await page.mouse.click(300, 115);
+  await press('Control+a');
+  await type('# Plan\n\n## Goals\n\nShip the compiler in March.\n\n- [ ] tag it\nwrite the notes');
+  await quiet();
+  state = await kept();
+  check('what is typed is kept, the list continued', state.raw.includes('Ship the compiler in March.') && state.raw.includes('- [ ] write the notes'), state.raw.slice(0, 200));
+
+  // comment on "March"
+  await press('Control+Home', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'End', 'ArrowLeft');
+  for (let i = 0; i < 5; i++) await press('Shift+ArrowLeft');
+  await press('Control+m');
+  await type('Give a date: 3 M');
+  await layoutKey('ä');
+  await type('rz, not "soon"');
+  await picture('2-composing');
+  await press('Control+Enter');
+  await quiet();
+  state = await kept();
+  check('the comment is kept on its passage, with what the keyboard made', state.raw.includes('"March"') && state.raw.includes('3 März'), state.raw.slice(-300));
+  await picture('3-commented');
+
+  // a reply, and the tree opened to show it (the buttons of the card are at the foot of the comment column)
+  await page.mouse.click(997, 747);
+  await type('Which time zone?');
+  await press('Control+Enter');
+  await page.mouse.click(940, 240);
+  await quiet();
+  state = await kept();
+  check('a reply is kept, and the tree shows it', state.raw.includes('Which time zone?'), state.raw.slice(-200));
+  await picture('3b-reply');
+
+  await press('Control+Shift+C');
+  await page.waitForTimeout(300);
+  const bundle = await page.evaluate(() => navigator.clipboard.readText());
+  check('the review for the AI is on the clipboard', bundle.includes('⟦C1⟧March⟦/C1⟧') && bundle.includes('Instruction: Give a date'), bundle.slice(0, 200));
+
+  await page.evaluate((text) => navigator.clipboard.writeText(text),
+    '<document>\n# Plan\n\n## Goals\n\nShip the compiler on 3 March.\n\n- [ ] tag it\n- [ ] write the notes\n</document>\n<answers>\nC1: dated\n</answers>\n');
+  await press('Control+Shift+V');
+  await page.waitForTimeout(400);
+  await picture('4-answer');
+  await press('Enter');
+  await quiet();
+  state = await kept();
+  check('the answer is applied and the comment is done', state.raw.includes('on 3 March.') && state.raw.includes('"done"'), state.raw.slice(-300));
+  await press('Control+z');
+  await quiet();
+  state = await kept();
+  check('one undo takes the revision back', !state.raw.includes('on 3 March.') && state.raw.includes('"open"'), state.raw.slice(-300));
+  await press('Control+y');
+
+  await press('Control+k');
+  await type('export');
+  await picture('5-palette');
+  await press('Enter');
+  await picture('6-export');
+  await press('Escape', 'Control+2');
+  await picture('7-preview');
+  await press('Control+0', 'F1');
+  await picture('8-help');
+  await press('Escape');
+  await quiet();
+
+  const before = (await kept()).raw;
+  await open();
+  await quiet();
+  state = await kept();
+  check('a reload opens the same document with its comments', state.raw === before && state.count === 1, state.raw.slice(0, 120));
+  await picture('9-reloaded');
+
+  // a window of a phone
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.waitForTimeout(400);
+  await picture('10-phone');
+
+  check('no errors on the page', errors.length === 0, errors.join('\n'));
+} finally {
+  await browser.close();
+  server.close();
+}
+process.exit(failures() ? 1 : 0);

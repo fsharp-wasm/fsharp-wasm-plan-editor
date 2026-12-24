@@ -1,0 +1,231 @@
+/// Headless session test of the plan editor: a scripted session runs through the real hit tester and key path, the scenes are rendered by the software renderer, and the review and the model
+/// are checked after each step.  Exit code 1 when a check fails.  `dotnet run --project tests/PlanEditor.Session -- [out-dir]` writes the screenshots to out-dir.
+module FSharp.Wasm.PlanEditor.Session.Program
+
+open System
+open System.IO
+open FSharp.Math
+open FSharp.Graphics.Core
+open FSharp.Graphics.Scene
+open FSharp.Graphics.Render
+open FSharp.Graphics.Host
+open FSharp.Gui
+open FSharp.Wasm.Edit
+open FSharp.Wasm.Review
+open FSharp.Wasm.PlanEditor
+
+let private white = Color.rgba 255uy 255uy 255uy 255uy
+
+[<EntryPoint>]
+let main argv =
+    let out = if argv.Length > 0 then argv.[0] else Path.Combine(Path.GetTempPath(), "plan-editor-shots")
+    Directory.CreateDirectory out |> ignore
+    let fonts = FontLocator.loadDefault ()
+    let text = GlyphAuraTextEngine fonts :> ITextEngine
+    let mutable failures = 0
+    let check (what: string) (ok: bool) =
+        printfn "check %-92s %s" what (if ok then "ok" else "FAILED")
+        if not ok then failures <- failures + 1
+
+    // what the editor asks of its host, recorded
+    let memory = Effects.memory ()
+    let mutable downloaded : (string * string) list = []
+    let mutable clipboard = ""
+    let mutable chosen = "", ""
+    let effects =
+        { memory with
+            Download = fun name _ content -> downloaded <- (name, content) :: downloaded
+            Pick = fun _ k -> k (fst chosen) (snd chosen)
+            Copy = fun t -> clipboard <- t
+            Read = fun k -> k clipboard }
+
+    let w, h = 1280, 800
+    let win = Vec2.create (float32 w) (float32 h)
+    let app = App(text, effects)
+    let stage = Stage(text, float32 w, float32 h)
+    let mutable t = 0.0f
+    let save (name: string) (buf: byte[]) (len: int) =
+        let r = SoftwareRenderer(w, h, fonts)
+        match CommandReader.run r buf len with
+        | Decoded n ->
+            File.WriteAllBytes(Path.Combine(out, name + ".png"), Png.encode w h (r.ToRgba8 white))
+            printfn "%-26s %7d bytes  %5d cmds" name len n
+        | Malformed(off, msg) ->
+            failures <- failures + 1
+            eprintfn "%s: MALFORMED at %d: %s" name off msg
+    let frame (name: string option) =
+        app.Tick(float t)
+        let struct (buf, len) = stage.Frame(app.Build(t, win))
+        name |> Option.iter (fun n -> save n buf len)
+        t <- t + 100.0f
+    let shot name = frame (Some name)
+    let move (p: Vec2) = frame None; stage.Input(PointerMove p) |> ignore
+    let press (p: Vec2) = frame None; stage.Input(PointerDown(p, 0)) |> ignore
+    let release (p: Vec2) = frame None; stage.Input(PointerUp(p, 0)) |> ignore
+    let click (p: Vec2) = move p; press p; release p
+    let key (k: string) = frame None; stage.Input(KeyDown k) |> ignore
+    let typed (s: string) = frame None; stage.Input(TextInput s) |> ignore
+    let chord (c: string) = frame None; app.Dispatch(Chord c)
+    let controls () = frame None; SemanticTree.collect stage.Resolved
+    let has (id: string) = controls () |> Array.exists (fun n -> n.Info.Id = id)
+    let rectOf (id: string) : Rect =
+        match controls () |> Array.tryFind (fun n -> n.Info.Id = id) with
+        | Some n -> n.Bounds
+        | None -> failwithf "no control %s; there are %s" id (String.Join(", ", controls () |> Array.map (fun n -> n.Info.Id)))
+    let clickControl (id: string) =
+        let r = rectOf id
+        click (Vec2.create (r.X + r.W * 0.5f) (r.Y + r.H * 0.5f))
+    let m () = app.Model
+    let review () = app.Review
+    let lines () = (review ()).Lines
+    let lineOf (needle: string) = lines () |> Array.findIndex (fun l -> l.Contains needle)
+    /// Select `word` in the line that holds `needle`, through the keys and the pointer's messages.
+    let selectWord (needle: string) (word: string) =
+        let line = lineOf needle
+        let col = (lines ()).[line].IndexOf word
+        app.Dispatch(Place({ Line = line; Col = col }, false, false))
+        app.Dispatch(Place({ Line = line; Col = col + word.Length }, true, false))
+
+    // ---- the first picture ----------------------------------------------------------------------
+    shot "plan-1-welcome"
+    check "a first start makes the welcome document" ((review ()).Name = "Welcome" && app.Documents.Length = 1)
+    check "the source, the preview, the comments and the toolbar are on the screen" ([ "source"; "preview"; "comments"; "tools" ] |> List.forall has)
+
+    // ---- typing ---------------------------------------------------------------------------------
+    app.Dispatch(NewDocument)
+    frame None
+    check "a new document is the one that is open" ((review ()).Name = "Plan" && app.Documents.Length = 2)
+    app.Dispatch(Jump 0)
+    chord "Ctrl+A"
+    typed "# Release plan"
+    for line in [ ""; ""; "## Goals"; ""; "Ship the compiler in March and announce it."; ""; "## Steps"; ""; "- [ ] freeze the branch"; "- [ ] write the notes" ] |> List.tail do
+        key "Enter"
+        // a list goes on by itself: its prefix is not typed again
+        let started = (lines ()).[(m ()).Text.Buffer.Caret.Line]
+        typed (if started <> "" && line.StartsWith started then line.Substring started.Length else line)
+    check "what is typed is in the review, lists continued" (lines () |> Array.contains "- [ ] write the notes" && lines () |> Array.contains "Ship the compiler in March and announce it.")
+    let before = lines ()
+    typed "!"
+    chord "Ctrl+Z"
+    key "Undo"
+    check "undo takes the typing back" (lines () <> before)
+    key "Redo"
+    key "Up"
+    key "Down"
+    key "End"
+    shot "plan-2-typed"
+
+    // ---- commenting -----------------------------------------------------------------------------
+    selectWord "Ship the compiler" "in March"
+    chord "Ctrl+M"
+    check "a chord opens the box on the selection, and the box has the focus" ((m ()).Composer.IsSome && (m ()).Ui.Focus = Some "composer")
+    typed "Give a date and say who announces."
+    shot "plan-3-composing"
+    chord "Ctrl+Enter"
+    let first = (review ()).Comments |> List.tryHead
+    check "the comment is on the passage" (first |> Option.exists (fun c -> c.Quote = "in March" && c.Body = "Give a date and say who announces." && c.Kind = Kind.Change))
+    check "the box is closed and the source has the focus again" ((m ()).Composer.IsNone && (m ()).Ui.Focus = Some "source")
+
+    selectWord "freeze the branch" "freeze the branch"
+    clickControl "panel/add"
+    clickControl "kind/remove"
+    clickControl "composer/submit"
+    check "removing needs no words" ((review ()).Comments |> List.exists (fun c -> c.Kind = Kind.Remove && c.Body = "Remove this."))
+
+    chord "Ctrl+Shift+M"
+    clickControl "kind/question"
+    typed "Keep it under one page."
+    clickControl "composer/submit"
+    check "a comment can be on the whole document" ((review ()).Comments |> List.exists (fun c -> c.Passage.IsNone))
+
+    // ---- the tree and the card ------------------------------------------------------------------
+    let comment (needle: string) = (review ()).Comments |> List.find (fun c -> c.Body.Contains needle)
+    let date = comment "Give a date"
+    clickControl ("tree/c" + string date.Id)
+    check "a row of the tree looks at the comment and puts the caret on its passage" ((m ()).Selected = date.Id && (m ()).Text.Buffer.Caret = date.Passage.Value.From)
+    check "the card is under the tree" (has "card" && has "card/reply")
+    clickControl "card/reply"
+    typed "The maintainer announces it."
+    chord "Ctrl+Enter"
+    check "a reply is kept with its comment" ((comment "Give a date").Replies |> List.exists (fun r -> r.Body = "The maintainer announces it."))
+    shot "plan-4-comments"
+
+    // ---- the preview ----------------------------------------------------------------------------
+    let preview = rectOf "preview"
+    click (Vec2.create (preview.X + 60.0f) (preview.Y + 30.0f))
+    check "a press in the preview places the caret in the source" ((m ()).Text.Buffer.Caret.Line = 0)
+    app.Dispatch(ToggleTask(lineOf "write the notes"))
+    check "a task is ticked in the source" ((lines ()).[lineOf "write the notes"].StartsWith "- [x]")
+    chord "Ctrl+2"
+    shot "plan-5-preview"
+    check "preview only shows no source" (not (has "source") && has "preview")
+    chord "Ctrl+1"
+    check "source only shows no preview" (has "source" && not (has "preview"))
+    chord "Ctrl+0"
+
+    // ---- to the model and back ------------------------------------------------------------------
+    chord "Ctrl+Shift+C"
+    check "the bundle holds the rules, the comments and the marked text"
+        (clipboard.Contains "Revise the document" && clipboard.Contains "Give a date and say who announces." && clipboard.Contains "⟦C1⟧in March⟦/C1⟧")
+    chord "Ctrl+E"
+    shot "plan-6-export"
+    check "the export page has its forms" (has "output" && has "export/Review file")
+    clickControl "export/Review file"
+    clickControl "export/save"
+    check "the review file is downloaded" (downloaded |> List.exists (fun (n, c) -> n = "Plan.review.json" && c.Contains "Keep it under one page."))
+
+    let revised =
+        lines ()
+        |> Array.filter (fun l -> not (l.Contains "freeze the branch"))
+        |> Array.map (fun l -> l.Replace("in March", "on 3 March, announced by the maintainer,").Replace("# Release plan", "# The great release plan"))
+    clipboard <-
+        "Done.\n<document>\n" + String.Join("\n", revised) + "\n</document>\n<answers>\nC1: dated\nC2: removed\nC3: it is short\n</answers>\n"
+    chord "Ctrl+Shift+V"
+    check "the answer waits for the person" ((m ()).Answer |> Option.exists (fun r -> not r.Unrequested.IsEmpty))
+    shot "plan-7-answer"
+    let text0 = lines ()
+    clickControl "answer/requested"
+    check "only what was asked is applied" ((lines ()).[0] = "# Release plan" && lines () |> Array.exists (fun l -> l.Contains "on 3 March") && not (lines () |> Array.exists (fun l -> l.Contains "freeze")))
+    check "what was done is marked so" ((comment "Give a date").Status = Done)
+    chord "Ctrl+Z"
+    check "one step takes the whole revision back" (lines () = text0 && (comment "Give a date").Status = Open)
+    chord "Ctrl+Y"
+    chord "Ctrl+Z"
+    // the keyboard answers the dialog, wherever the focus was before
+    app.Dispatch(Set(fun m -> { m with Ui = { m.Ui with Focus = Some "tree/h0/toggle" } }))
+    chord "Ctrl+Shift+V"
+    key "Enter"
+    check "Enter applies a waiting revision, also when a widget had the focus" ((m ()).Answer.IsNone && lines () <> text0)
+
+    // ---- palette, help, documents ---------------------------------------------------------------
+    chord "Ctrl+K"
+    typed "preview only"
+    shot "plan-8-palette"
+    key "Enter"
+    check "the palette runs a command" ((m ()).Mode = Preview && (m ()).Palette.IsNone)
+    chord "Ctrl+0"
+    key "F1"
+    shot "plan-9-help"
+    check "F1 shows the keys" ((m ()).Help && has "dialog/Keyboard shortcuts")
+    key "Escape"
+    check "Escape closes them" (not (m ()).Help)
+
+    chosen <- "notes.md", "# Meeting\n\n| who | what |\n|---|---|\n| S | compiler |\n\n```fsharp\nlet x = 1\n```\n\n> quoted\n"
+    chord "Ctrl+O"
+    check "an opened file is a new document with its name" ((review ()).Name = "notes" && app.Documents.Length = 3)
+    shot "plan-10-file"
+    app.Dispatch(Set(fun m -> { m with Area = Documents }))
+    shot "plan-11-documents"
+    let release = app.Documents |> List.find (fun d -> d.Name = "Plan")
+    clickControl ("documents/" + release.Id)
+    clickControl "docs/open"
+    check "a document is opened again as it was saved" ((review ()).Name = "Plan" && (review ()).Comments.Length = 3)
+
+    // ---- a second start over the same store -----------------------------------------------------
+    for _ in 1 .. 12 do frame None
+    let again = App(text, effects)
+    check "a second start opens the same document with its comments" (again.Review.Name = "Plan" && again.Review.Comments.Length = 3 && again.Review.Lines = lines ())
+    check "and knows all the documents" (again.Documents.Length = 3)
+
+    printfn "%s; screenshots in %s" (if failures = 0 then "all checks passed" else sprintf "%d checks FAILED" failures) out
+    if failures = 0 then 0 else 1

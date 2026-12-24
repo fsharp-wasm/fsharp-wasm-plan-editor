@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PlanEditor/FSharp.Wasm.PlanEditor.fsproj" />
+    <Project Path="src/PlanEditor.Browser/FSharp.Wasm.PlanEditor.Browser.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PlanEditor.Session/FSharp.Wasm.PlanEditor.Session.fsproj" />
+  </Folder>
+</Solution>

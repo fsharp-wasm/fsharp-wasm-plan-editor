@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless session test: a scripted pointer and keyboard session against the plan editor, the model and the review checked after each step; writes PNGs through the software renderer
+       of fsharp-wasm-graphics (GlyphAura text). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/PlanEditor/FSharp.Wasm.PlanEditor.fsproj" />
+    <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Render/FSharp.Graphics.Render.fsproj" />
+    <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Host/FSharp.Graphics.Host.fsproj" />
+  </ItemGroup>
+</Project>

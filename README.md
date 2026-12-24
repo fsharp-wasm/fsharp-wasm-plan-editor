@@ -1,0 +1,52 @@
+# fsharp-wasm-plan-editor
+
+A Markdown editor for plans that are reviewed: the source beside its preview, comments on any passage, and the comments as instructions for a model of language. The whole interface is written in F#,
+compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fsharp-wasm) and drawn on one canvas.
+
+## What it does
+
+- **Write**: source with line numbers, soft wrap, highlighting, list continuation and undo; a preview that shows the selection and the comments, follows the caret and ticks tasks.
+- **Comment**: select, `Ctrl+M`. A comment says what should happen to its passage (change, remove, add, question, keep), can be answered, done or dismissed, and moves with its text.
+  The comments are a tree under the headings of the document, or a list in the order of the text.
+- **To the AI and back**: copy or download the review as instructions with the marked text (`Ctrl+Shift+C`), the instructions alone, the marked text, the Markdown or a review file (JSON).
+  Paste the answer (`Ctrl+Shift+V`): a verdict per comment, the changes nobody asked for, and the choice to apply only what was asked. One undo takes a revision back.
+- **Documents**: kept in the browser and saved by themselves; open `.md` files and review files.
+
+`Ctrl+K` lists every command, `F1` every key.
+
+## Build and run
+
+```bash
+git submodule update --init
+git -C lib/graphics submodule update --init lib/GlyphAura
+FSHARP_WASM_DIR=../fsharp-wasm FSHARP_COMPILER=…/fsc.dll bash build/build.sh   # or FSHARP_WASM_BIN=<release binary>
+bash build/serve.sh                                                            # http://127.0.0.1:8080/web/
+```
+
+## Test
+
+```bash
+bash build/test.sh                       # a scripted session under .NET, with screenshots in shots/
+npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after build/build.sh)
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/PlanEditor` | model, commands, views and the host of the application |
+| `src/PlanEditor.Browser` | the exports of the module and the effects of a browser |
+| `lib/fsharp-wasm-core` | `Markdown`, `Review`, `Edit`, `Store`: the data |
+| `lib/gui` | the shell, the editor, the preview, the split pane, the tree, the palette |
+| `lib/graphics`, `lib/runtime` | the scene graph and the browser glue |
+
+## Limits (2026-12-24)
+
+- Text arrives as key presses: input methods (CJK), the emoji picker, dead keys on some systems and the keyboards of phones do not reach the canvas.
+- Documents live in `localStorage` of the browser (a few megabytes per origin).
+- DOCX and PDF cannot be opened yet.
+- One person at a time: two tabs on the same document overwrite each other's saves.
+
+## Licence
+
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).

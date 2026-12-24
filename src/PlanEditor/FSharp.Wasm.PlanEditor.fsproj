@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The plan editor: a Markdown plan beside its preview, comments that are instructions to revise it, and the way to a model of language and back.  A library: the browser module
+       (../PlanEditor.Browser) and the headless session test (../../tests/PlanEditor.Session) host it.  Written in the subset fsharp-wasm compiles, so the same sources run under .NET and
+       as WebAssembly GC. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <RootNamespace>FSharp.Wasm.PlanEditor</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Model.fs" />
+    <Compile Include="Session.fs" />
+    <Compile Include="Commands.fs" />
+    <Compile Include="Screen.fs" />
+    <Compile Include="Panels.fs" />
+    <Compile Include="Areas.fs" />
+    <Compile Include="View.fs" />
+    <Compile Include="App.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
+    <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Icons/FSharp.Graphics.Icons.fsproj" />
+    <ProjectReference Include="../../lib/gui/src/FSharp.Gui/FSharp.Gui.fsproj" />
+    <ProjectReference Include="../../lib/gui/src/FSharp.Gui.Markdown/FSharp.Gui.Markdown.fsproj" />
+  </ItemGroup>
+</Project>

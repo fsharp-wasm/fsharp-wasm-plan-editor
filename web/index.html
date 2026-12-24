@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plan Editor</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0f172a; color: #f1f5f9; font: 15px system-ui, sans-serif; }
+    #gfx { display: block; width: 100vw; height: 100dvh; outline: none; touch-action: none; }
+    #status-banner { position: fixed; inset: 0; display: grid; place-content: center; padding: 2rem; text-align: center; }
+    #status-banner[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="status-banner"><p id="status">Loading…</p></div>
+  <canvas id="gfx" tabindex="0" aria-label="Plan editor"></canvas>
+  <script type="module">
+    import { boot } from "../lib/runtime/runtime/boot.js";
+    import { mount } from "../lib/runtime/runtime/gfx.js";
+
+    const instance = await boot({ wasm: new URL("../dist/PlanEditor.wasm", import.meta.url), entry: "start" });
+    if (instance) {
+      mount(instance, "gfx");
+      document.getElementById("status-banner").hidden = true;      // the status is for errors; a loaded editor needs no banner
+      document.getElementById("gfx").focus();
+    }
+  </script>
+</body>
+</html>
