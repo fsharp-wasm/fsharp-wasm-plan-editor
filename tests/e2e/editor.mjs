@@ -151,6 +151,17 @@ try {
   state = await kept();
   check('both keep the same document', state.raw.includes('from the second tab, and back from the first') && state.count === 1, state.raw.slice(0, 300));
 
+  // a Word document with comments, through the browser's own file dialog
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await chooser).setFiles(fileURLToPath(new URL('../fixtures/review.docx', import.meta.url)));
+  await page.waitForTimeout(600);
+  await quiet();
+  state = await kept();
+  check('a Word document is imported with its text', state.raw.includes('# Rollout') && state.raw.includes('We ship the editor **next month** to the team.'), state.raw.slice(0, 400));
+  check('and with its comments on their passages', state.raw.includes('Ann: Name the date.') && state.raw.includes('Bob: One day is enough.') && state.raw.includes('two days'), state.raw.slice(0, 600));
+  if (shots) await page.screenshot({ path: `${shots}/9c-word.png` });
+
   // a window of a phone
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(400);

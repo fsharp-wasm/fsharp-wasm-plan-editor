@@ -8,6 +8,7 @@ open FSharp.Gui
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
 open FSharp.Wasm.Store
+open FSharp.Wasm.Docx
 
 /// What the editor asks of its host.
 type Effects =
@@ -18,7 +19,8 @@ type Effects =
       /// Gives the person a file: its name, its type and its text.
       Download: string -> string -> string -> unit
       /// Asks for a file of these endings: its name and its text reach the callback, later; never when the dialog is cancelled.
-      Pick: string -> (string -> string -> unit) -> unit
+      /// Ask for a file (name, content), the accepted endings first.
+      Pick: string -> (string -> byte[] -> unit) -> unit
       Copy: string -> unit
       /// The text of the clipboard, "" when it cannot be read.
       Read: (string -> unit) -> unit
@@ -233,6 +235,15 @@ type App(text: ITextEngine, effects: Effects) =
 
     let importEndings = ".md,.markdown,.txt,.json"
 
+    /// A file that is text, as text: UTF-8, without a byte order mark.
+    let textOf (content: byte[]) =
+        let text = System.Text.Encoding.UTF8.GetString content
+        if text.Length > 0 && text.[0] = '\uFEFF' then text.Substring 1 else text
+
+    let titleOf (name: string) =
+        let dot = name.LastIndexOf '.'
+        if dot > 0 then name.Substring(0, dot) else name
+
     member _.Model = model
     member _.Review : Review = session.Review
     member _.Documents = session.Documents
@@ -326,12 +337,25 @@ type App(text: ITextEngine, effects: Effects) =
         | RemoveDocument id ->
             session.Remove id
             notify "Document deleted"
-        | ImportFile -> effects.Pick importEndings (fun name content -> this.Dispatch(Imported(name, content)))
+        | ImportFile ->
+            effects.Pick (importEndings + ",.docx") (fun name content ->
+                if name.ToLowerInvariant().EndsWith ".docx" then this.Dispatch(ImportedWord(name, content))
+                else this.Dispatch(Imported(name, textOf content)))
         | Imported(name, content) ->
-            let dot = name.LastIndexOf '.'
-            session.New((if dot > 0 then name.Substring(0, dot) else name), content)
+            session.New(titleOf name, content)
             model <- { model with Area = Write; Ui = focus "source" }
             notify ("Opened " + name)
+        | ImportedWord(name, content) ->
+            match Docx.read content with
+            | Ok document ->
+                session.Import(titleOf name, document)
+                model <- { model with Area = Write; Ui = focus "source" }
+                notify (
+                    match document.Remarks.Length with
+                    | 0 -> "Imported " + name
+                    | 1 -> "Imported " + name + " with 1 comment"
+                    | n -> "Imported " + name + " with " + string n + " comments")
+            | Error e -> notify (name + " could not be read: " + e)
         | DownloadDocument -> this.Dispatch(SaveOutput Markdown)
         | CopyOutput output ->
             let _, _, content = Outputs.render output (review ()).Snapshot
@@ -342,7 +366,7 @@ type App(text: ITextEngine, effects: Effects) =
             effects.Download name mime content
             notify ("Downloaded " + name)
         | PasteAnswer -> effects.Read(fun t -> this.Dispatch(AnswerText t))
-        | AnswerFile -> effects.Pick importEndings (fun _ content -> this.Dispatch(AnswerText content))
+        | AnswerFile -> effects.Pick importEndings (fun _ content -> this.Dispatch(AnswerText(textOf content)))
         | AnswerText content -> answered content
         | Apply requestedOnly ->
             match model.Answer with

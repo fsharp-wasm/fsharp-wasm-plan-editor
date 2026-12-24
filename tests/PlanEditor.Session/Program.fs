@@ -33,10 +33,13 @@ let main argv =
     let mutable downloaded : (string * string) list = []
     let mutable clipboard = ""
     let mutable chosen = "", ""
+    // a file that is not text, when one was chosen
+    let mutable chosenBytes : byte[] option = None
+    let picked () = chosenBytes |> Option.defaultWith (fun () -> System.Text.Encoding.UTF8.GetBytes(snd chosen))
     let effects =
         { memory with
             Download = fun name _ content -> downloaded <- (name, content) :: downloaded
-            Pick = fun _ k -> k (fst chosen) (snd chosen)
+            Pick = fun _ k -> k (fst chosen) (picked ())
             Copy = fun t -> clipboard <- t
             Read = fun k -> k clipboard }
 
@@ -222,11 +225,28 @@ let main argv =
     clickControl "docs/open"
     check "a document is opened again as it was saved" ((review ()).Name = "Plan" && (review ()).Comments.Length = 3)
 
+    // ---- a Word document with comments -----------------------------------------------------------
+    let fixture = Path.Combine(__SOURCE_DIRECTORY__, "..", "fixtures", "review.docx")
+    chosen <- "review.docx", ""
+    chosenBytes <- Some(File.ReadAllBytes fixture)
+    chord "Ctrl+O"
+    let imported = review ()
+    check "a Word document is a new one, as Markdown" (imported.Name = "review" && imported.Lines.[0] = "# Rollout" && imported.Lines |> Array.contains "We ship the editor **next month** to the team.")
+    check "with its comments, signed because two people wrote" (imported.Comments |> List.map (fun c -> c.Body) = [ "Ann: Name the date."; "Bob: One day is enough." ])
+    check "each on the passage it was on" (imported.Comments |> List.map (fun c -> c.Quote) = [ "next month"; "two days" ])
+    shot "plan-12-word"
+    chosen <- "broken.docx", ""
+    chosenBytes <- Some [| 1uy; 2uy; 3uy |]
+    chord "Ctrl+O"
+    check "a damaged file is said to be one, and nothing changes" ((review ()).Name = "review" && app.Model.Toast <> ValueNone)
+    chosenBytes <- None
+    app.Dispatch(OpenDocument release.Id)
+
     // ---- a second start over the same store -----------------------------------------------------
     for _ in 1 .. 12 do frame None
     let again = App(text, effects)
     check "a second start opens the same document with its comments" (again.Review.Name = "Plan" && again.Review.Comments.Length = 3 && again.Review.Lines = lines ())
-    check "and knows all the documents" (again.Documents.Length = 3)
+    check "and knows all the documents" (again.Documents.Length = 4)
 
     // ---- two places with one document open, over a channel that delivers later ------------------------
     let shared = Store.memory ()

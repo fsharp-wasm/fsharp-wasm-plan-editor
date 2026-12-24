@@ -163,6 +163,8 @@ type Msg =
     | RemoveDocument of string
     | ImportFile
     | Imported of name: string * text: string
+    /// a Word document that was chosen
+    | ImportedWord of name: string * content: byte[]
     | DownloadDocument
     // to the model of language and back
     | CopyOutput of Output
