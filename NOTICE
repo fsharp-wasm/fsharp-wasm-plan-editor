@@ -4,6 +4,6 @@ Copyright 2026 The fsharp-wasm contributors
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Components that are not part of this work and keep their own licence:
-  lib/graphics, lib/gui, lib/runtime, lib/fsharp-wasm-core   git submodules (fsharp-wasm-graphics, -gui, -runtime, -core), Apache-2.0
+  lib/backend, lib/graphics, lib/gui, lib/runtime, lib/fsharp-wasm-core   git submodules (fsharp-wasm-backend, -graphics, -gui, -runtime, -core), Apache-2.0
   the icons of Lucide (ISC; those taken over from Feather MIT), drawn through FSharp.Wasm.Icons: see the licence texts in fsharp-wasm-core
 (The compiler, fsharp-wasm, is not part of this repository; it is used as a release binary or a checkout.)

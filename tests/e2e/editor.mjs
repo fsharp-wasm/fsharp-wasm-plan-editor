@@ -117,6 +117,40 @@ try {
   check('a reload opens the same document with its comments', state.raw === before && state.count === 1, state.raw.slice(0, 120));
   await picture('9-reloaded');
 
+  // a second tab of the same origin: what one types, the other has, over the Ghost protocol
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate((url) => { window.open(url, '_blank'); }, `${base}/web/`)]);
+  other.on('pageerror', (e) => errors.push(e.message));
+  other.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await other.setViewportSize({ width: 1280, height: 800 });
+  await other.waitForFunction(() => document.getElementById('status-banner').hidden, null, { timeout: 30000 });
+  await other.waitForTimeout(800);
+  const typeInto = async (tab, text) => {
+    await tab.bringToFront();
+    await tab.mouse.click(300, 115);
+    await tab.keyboard.press('Control+End');
+    await tab.keyboard.type(text, { delay: 8 });
+    await tab.waitForTimeout(300);
+  };
+  // what a tab has, read from the tab itself: the review it puts on the clipboard
+  const has = async (tab) => {
+    await tab.bringToFront();
+    await tab.keyboard.press('Control+Shift+C');
+    await tab.waitForTimeout(300);
+    return tab.evaluate(() => navigator.clipboard.readText());
+  };
+  await typeInto(other, ' from the second tab');
+  const first = await has(page);
+  check('what is typed in a second tab reaches the first', first.includes('from the second tab'), first.slice(0, 300));
+  await typeInto(page, ', and back from the first');
+  const second = await has(other);
+  check('and back', second.includes('from the second tab, and back from the first'), second.slice(0, 300));
+  if (shots) await other.screenshot({ path: `${shots}/9b-second-tab.png` });
+  await other.close();
+  await page.bringToFront();
+  await quiet();
+  state = await kept();
+  check('both keep the same document', state.raw.includes('from the second tab, and back from the first') && state.count === 1, state.raw.slice(0, 300));
+
   // a window of a phone
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(400);

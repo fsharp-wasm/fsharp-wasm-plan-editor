@@ -14,8 +14,15 @@ open FSharp.Math
 open FSharp.Graphics.Core
 open FSharp.Graphics.Scene
 open FSharp.Graphics.Canvas
+open FSharp.Wasm.Server
 open FSharp.Wasm.Store
 open FSharp.Wasm.PlanEditor
+
+/// The tabs of this origin that have a document open: a `BroadcastChannel`, the bytes as hexadecimal text.
+let private tabs (name: string) (hear: byte[] -> unit) : Link =
+    let channel = Browser.Channel.join name (fun text -> Hex.decode text |> Option.iter hear)
+    { Post = fun data -> channel.Post(Hex.encode data)
+      Close = channel.Close }
 
 let private effects () : Effects =
     { // `localStorage` answers before the call returns, so that what is saved while the page is left is saved
@@ -24,7 +31,8 @@ let private effects () : Effects =
       Download = Browser.Files.download
       Pick = Browser.Files.pick
       Copy = fun t -> Browser.Clipboard.writeText t ignore ignore
-      Read = fun k -> Browser.Clipboard.readText k (fun _ -> k "") }
+      Read = fun k -> Browser.Clipboard.readText k (fun _ -> k "")
+      Join = tabs }
 
 /// All mutable state of the page, in one object.
 type Page() =

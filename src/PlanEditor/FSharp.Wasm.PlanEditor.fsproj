@@ -20,6 +20,8 @@
     <Compile Include="App.fs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the Ghost protocol: what keeps two places that have a document open in step -->
+    <ProjectReference Include="../../lib/backend/src/FSharp.Wasm.Server.Graph/FSharp.Wasm.Server.Graph.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Data/FSharp.Wasm.Data.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />

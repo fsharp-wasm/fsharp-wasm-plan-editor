@@ -97,6 +97,9 @@ module Editing =
         | "PageDown" -> vertical page
         | _ -> Buffer.key shift name e.Buffer |> Option.map (apply e)
 
+    /// Where a place of the text is after splices that someone else made.
+    let carry (splices: Splice list) (p: Pos) : Pos = splices |> List.fold (fun p s -> Splice.move false s p) p
+
     /// The text was changed by someone else (undo, a revision): the caret goes to where the first change ends.
     let follow (lines: string[]) (e: Editing) : Editing =
         let caret =

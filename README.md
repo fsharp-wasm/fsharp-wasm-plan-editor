@@ -11,6 +11,7 @@ compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fshar
 - **To the AI and back**: copy or download the review as instructions with the marked text (`Ctrl+Shift+C`), the instructions alone, the marked text, the Markdown or a review file (JSON).
   Paste the answer (`Ctrl+Shift+V`): a verdict per comment, the changes nobody asked for, and the choice to apply only what was asked. One undo takes a revision back.
 - **Documents**: kept in the browser and saved by themselves; open `.md` files and review files.
+- **Two tabs, one document**: they stay in step while you type, over the Ghost protocol (`FSharp.Wasm.Server.Graph`: the patches of the data layer as GGBP) on a `BroadcastChannel`. Undo takes back your own steps only.
 
 `Ctrl+K` lists every command, `F1` every key.
 
@@ -37,6 +38,7 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 | `src/PlanEditor` | model, commands, views and the host of the application |
 | `src/PlanEditor.Browser` | the exports of the module and the effects of a browser |
 | `lib/fsharp-wasm-core` | `Markdown`, `Review`, `Edit`, `Store`: the data |
+| `lib/backend` | the Ghost protocol: the codec and the replicas that keep places in step |
 | `lib/gui` | the shell, the editor, the preview, the split pane, the tree, the palette |
 | `lib/graphics`, `lib/runtime` | the scene graph and the browser glue |
 
@@ -45,7 +47,8 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 - Text arrives as key presses: input methods (CJK), the emoji picker, dead keys on some systems and the keyboards of phones do not reach the canvas.
 - Documents live in `localStorage` of the browser (a few megabytes per origin).
 - DOCX and PDF cannot be opened yet.
-- One person at a time: two tabs on the same document overwrite each other's saves.
+- Sharing is between the tabs of one browser; there is no server yet that carries it to another machine (`Replica` needs only a channel for bytes).
+- A single line of more than 64 KiB (UTF-8) cannot be sent to other tabs; the editor says so.
 
 ## Licence
 

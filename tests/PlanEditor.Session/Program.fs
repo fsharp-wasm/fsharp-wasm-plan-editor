@@ -12,6 +12,7 @@ open FSharp.Graphics.Host
 open FSharp.Gui
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
+open FSharp.Wasm.Store
 open FSharp.Wasm.PlanEditor
 
 let private white = Color.rgba 255uy 255uy 255uy 255uy
@@ -226,6 +227,70 @@ let main argv =
     let again = App(text, effects)
     check "a second start opens the same document with its comments" (again.Review.Name = "Plan" && again.Review.Comments.Length = 3 && again.Review.Lines = lines ())
     check "and knows all the documents" (again.Documents.Length = 3)
+
+    // ---- two places with one document open, over a channel that delivers later ------------------------
+    let shared = Store.memory ()
+    let members = System.Collections.Generic.List<string * int * (byte[] -> unit)>()
+    let posted = System.Collections.Generic.Queue<string * int * byte[]>()
+    let mutable joins = 0
+    let channel (name: string) (hear: byte[] -> unit) : Link =
+        joins <- joins + 1
+        let me = joins
+        members.Add((name, me, hear))
+        { Post = fun data -> posted.Enqueue((name, me, data))
+          Close = fun () -> members.RemoveAll(fun (_, i, _) -> i = me) |> ignore }
+    let mutable clock = 1767225600000L
+    let tab () =
+        App(text, { Effects.memory () with Store = shared; Join = channel; Now = (fun () -> clock <- clock + 997L; clock) })
+    let deliver (apps: App list) =
+        for a in apps do a.Tick 0.0
+        while posted.Count > 0 do
+            let name, from, data = posted.Dequeue()
+            for n, i, hear in List.ofSeq members do
+                if n = name && i <> from then hear data
+    let typeAt (a: App) (p: Pos) (s: string) =
+        a.Dispatch(Set(fun m -> { m with Ui = { m.Ui with Focus = Some "source" } }))
+        a.Dispatch(Place(p, false, false))
+        a.Dispatch(Typed s)
+    let left = tab ()
+    left.Tick 0.0   // the first frame of a browser, which writes the new document when the page is left
+    left.Flush()
+    typeAt left { Line = 0; Col = 0 } "# unsaved "
+    let right = tab ()
+    deliver [ left; right ]
+    check "a second tab takes over what the first has not saved yet" (right.Review.Lines = left.Review.Lines && right.Review.Lines.[0].StartsWith "# unsaved")
+    typeAt right { Line = 2; Col = 0 } "right. "
+    typeAt left { Line = 0; Col = 2 } "left "
+    deliver [ left; right ]
+    check "what each types reaches the other" (right.Review.Lines = left.Review.Lines && left.Review.Lines.[2].StartsWith "right." && left.Review.Lines.[0].StartsWith "# left")
+    // the caret of one stays on its text while the other types in front of it
+    right.Dispatch(Place({ Line = 2; Col = 3 }, false, false))
+    typeAt left { Line = 2; Col = 0 } ">> "
+    left.Dispatch(Place({ Line = 0; Col = 0 }, false, false))
+    left.Dispatch(Typed "\n")
+    deliver [ left; right ]
+    check "a caret stays on its text" (right.Model.Text.Buffer.Caret = { Line = 3; Col = 6 })
+    left.Dispatch(Compose(OnPassage(Some { From = { Line = 3; Col = 0 }; To = { Line = 3; Col = 2 } })))
+    left.Dispatch(Typed "drop the arrows")
+    left.Dispatch Submit
+    deliver [ left; right ]
+    check "a comment arrives with its passage" (right.Review.Comments.Length = left.Review.Comments.Length && right.Review.Comments.Head.Body = "drop the arrows")
+    right.Dispatch Undo
+    deliver [ left; right ]
+    check "undo takes back one's own step only, everywhere" (right.Review.Lines = left.Review.Lines && left.Review.Comments.Length = 1)
+    let third = tab ()
+    deliver [ left; right; third ]
+    check "a third tab joins the two" (third.Review.Lines = left.Review.Lines && third.Review.Comments.Length = 1)
+    typeAt third { Line = 0; Col = 0 } "from the third"
+    deliver [ left; right; third ]
+    check "and is heard by both" (left.Review.Lines = third.Review.Lines && right.Review.Lines = third.Review.Lines)
+    right.Dispatch NewDocument
+    deliver [ left; right; third ]
+    let elsewhere = right.Review.Lines
+    typeAt left { Line = 0; Col = 0 } "only here "
+    deliver [ left; right; third ]
+    check "another document is not touched" (right.Review.Lines = elsewhere && third.Review.Lines = left.Review.Lines)
+    check "and both documents stay listed" (left.Documents.Length <= right.Documents.Length && right.Documents.Length = 2)
 
     printfn "%s; screenshots in %s" (if failures = 0 then "all checks passed" else sprintf "%d checks FAILED" failures) out
     if failures = 0 then 0 else 1

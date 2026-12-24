@@ -10,3 +10,6 @@
 [submodule "lib/runtime"]
 	path = lib/runtime
 	url = ../fsharp-wasm-runtime
+[submodule "lib/backend"]
+	path = lib/backend
+	url = ../fsharp-wasm-backend

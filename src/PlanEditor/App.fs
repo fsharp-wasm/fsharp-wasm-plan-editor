@@ -21,7 +21,9 @@ type Effects =
       Pick: string -> (string -> string -> unit) -> unit
       Copy: string -> unit
       /// The text of the clipboard, "" when it cannot be read.
-      Read: (string -> unit) -> unit }
+      Read: (string -> unit) -> unit
+      /// The way to the other places (tabs) that have the document of a name open: what they post reaches the callback.
+      Join: string -> (byte[] -> unit) -> Link }
 
 module Effects =
     /// Nothing outside the process: documents in memory, a clock that counts its questions, a clipboard of its own.
@@ -35,7 +37,8 @@ module Effects =
           Download = fun _ _ _ -> ()
           Pick = fun _ _ -> ()
           Copy = fun t -> clipboard <- t
-          Read = fun k -> k clipboard }
+          Read = fun k -> k clipboard
+          Join = fun _ _ -> { Post = ignore; Close = ignore } }
 
 /// The editor a key or a typed text goes to.
 type private Field =
@@ -52,12 +55,34 @@ type App(text: ITextEngine, effects: Effects) =
         model <- { model with Toast = ValueSome t }
         version <- version + 1
 
+    /// Another place changed the document: the caret, the selection and a comment being written stay on their text.  A revision that waits was read against a text that is no more.
+    let remoted (review: Review) =
+        let lines = review.Lines
+        let buffer = model.Text.Buffer
+        let carry = Editing.carry (Diff.splices buffer.Lines lines)
+        caches.Source.Reflow lines
+        let composer =
+            model.Composer
+            |> Option.map (fun c ->
+                match c.Target with
+                | OnPassage(Some r) -> { c with Target = OnPassage(Some { From = carry r.From; To = carry r.To }) }
+                | _ -> c)
+        let waiting = model.Answer.IsSome
+        model <-
+            { model with
+                Text = { model.Text with Buffer = { Lines = lines; Anchor = carry buffer.Anchor; Caret = carry buffer.Caret }; Goal = ValueNone }
+                Composer = composer
+                Answer = None }
+        version <- version + 1
+        if waiting then notify "Changed in another tab: paste the answer again"
+
     let session =
         Session(
-            effects.Store, effects.Now,
+            effects.Store, effects.Now, effects.Join,
             (fun (review: Review) ->
                 model <- Model.opened review.Lines model
                 version <- version + 1),
+            remoted,
             notify)
 
     do session.Start()
