@@ -5,8 +5,9 @@ open FSharp.Wasm.Edit
 open FSharp.Wasm.Markdown
 open FSharp.Wasm.Review
 open FSharp.Wasm.Server
-open FSharp.Wasm.Documents
 open FSharp.Wasm.Store
+// after Store, which has a `Document` of its own
+open FSharp.Wasm.Documents
 
 /// A way to the others that have one document open: what one posts they hear, later and in its order.
 type Link =
