@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh — compile the plan editor to WebAssembly GC:  dist/PlanEditor.wasm
+# build.sh — compile the plan editor to WebAssembly GC (dist/PlanEditor.wasm) and assemble the site that runs it (dist/site)
 #
 #   bash build/build.sh [--out dist]
 #
@@ -7,7 +7,7 @@
 #   FSHARP_WASM_BIN   the self-contained `fsharp-wasm` executable of a release (it carries FSharp.Wasm.Core beside it)
 #   FSHARP_WASM_DIR   a checkout of fsharp-wasm: its CLI runs through `dotnet run`, and needs FSHARP_COMPILER = the patched
 #                     fsc.dll built from the checkout's vendor/fsharp (the compiler's README has the details)
-# `wasm-tools` must be on the PATH.  The page that runs the module: web/index.html (bash build/serve.sh).
+# `wasm-tools` must be on the PATH.  To see it: bash build/serve.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,4 +32,6 @@ else
   exit 1
 fi
 wasm-tools validate "$OUT/PlanEditor.wasm" --features all
+# what is served, here and on GitHub Pages
+node "$ROOT/lib/fsharp-wasm-core/tools/fw/site.mjs" "$OUT/site" "$ROOT/web" "$OUT/PlanEditor.wasm" "$ROOT/lib/runtime/runtime=runtime" "$ROOT/LICENSE=LICENSE.txt" "$ROOT/NOTICE=NOTICE.txt"
 echo "built: $OUT/PlanEditor.wasm ($(wc -c < "$OUT/PlanEditor.wasm") bytes)"

@@ -14,16 +14,6 @@
 <body>
   <div id="status-banner"><p id="status">Loading…</p></div>
   <canvas id="gfx" tabindex="0" aria-label="Plan editor"></canvas>
-  <script type="module">
-    import { boot } from "../lib/runtime/runtime/boot.js";
-    import { mount } from "../lib/runtime/runtime/gfx.js";
-
-    const instance = await boot({ wasm: new URL("../dist/PlanEditor.wasm", import.meta.url), entry: "start" });
-    if (instance) {
-      mount(instance, "gfx");
-      document.getElementById("status-banner").hidden = true;      // the status is for errors; a loaded editor needs no banner
-      document.getElementById("gfx").focus();
-    }
-  </script>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>

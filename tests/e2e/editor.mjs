@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { serve, launch, checker } from '../../lib/runtime/tests/e2e/lib.mjs';
 
 const shots = process.argv[2];
-const { server, base } = await serve(fileURLToPath(new URL('../..', import.meta.url)));
+const { server, base } = await serve(fileURLToPath(new URL('../../dist', import.meta.url)));
 const { check, failures } = checker();
 const { browser, page, errors } = await launch();
 
@@ -31,7 +31,7 @@ const layoutKey = (key) => page.evaluate((k) => document.getElementById('gfx').d
 const picture = async (name) => { await page.waitForTimeout(250); if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 
 const open = async () => {
-  await page.goto(`${base}/web/`);
+  await page.goto(`${base}/site/`);
   await page.waitForFunction(() => document.getElementById('status-banner').hidden || /✗|Error/.test(document.getElementById('status')?.textContent ?? ''), null, { timeout: 30000 });
   await page.waitForTimeout(600);
 };
@@ -118,7 +118,7 @@ try {
   await picture('9-reloaded');
 
   // a second tab of the same origin: what one types, the other has, over the Ghost protocol
-  const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate((url) => { window.open(url, '_blank'); }, `${base}/web/`)]);
+  const [other] = await Promise.all([page.waitForEvent('popup'), page.evaluate((url) => { window.open(url, '_blank'); }, `${base}/site/`)]);
   other.on('pageerror', (e) => errors.push(e.message));
   other.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await other.setViewportSize({ width: 1280, height: 800 });
@@ -176,6 +176,16 @@ try {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(400);
   await picture('10-phone');
+
+  // the server is gone: the page, the module and the documents are still there
+  check('a service worker holds the site', await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))])));
+  server.closeAllConnections();
+  server.close();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open();
+  check('it opens without a server', await page.evaluate(() => document.getElementById('status-banner').hidden), await page.textContent('#status'));
+  state = await kept();
+  check('with the documents kept', state?.raw.includes('# Rollout'), state?.raw.slice(0, 200));
 
   check('no errors on the page', errors.length === 0, errors.join('\n'));
 } finally {

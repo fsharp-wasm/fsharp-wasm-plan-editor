@@ -1,0 +1,69 @@
+name: Pages
+
+# Publishes what CI built and tested — the `pages` artifact of a CI run, not a rebuild — to GitHub Pages: the editor, client only,
+# documents in the browser.  One-time setup, which a workflow cannot do: Settings → Pages → Source: "GitHub Actions".
+#
+#   automatic  after a successful CI run of a push to the default branch
+#   manual     Actions → Pages → Run workflow (on the default branch)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  pages:
+    # only the default branch publishes (a pull request's CI run never does)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: The site CI built and tested
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          run_id="$RUN_ID"
+          [ -n "$run_id" ] || run_id=$(gh run list --workflow ci.yml --branch "$BRANCH" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$run_id" ] || { echo "::error::no successful CI run on $BRANCH to publish"; exit 1; }
+          gh run download "$run_id" --name pages --dir site
+          echo "Publishing the site of CI run $run_id" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: The live site answers
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o index.html -w '%{http_code}' "$URL") && [ "$code" = 200 ] && break
+            sleep 10
+          done
+          [ "$code" = 200 ] || { echo "::error::the live site answered $code"; exit 1; }
+          grep -q 'http-equiv="Content-Security-Policy"' index.html
+          curl -sI "${URL}PlanEditor.wasm" | tr -d '\r' | grep -iE '^content-type: application/wasm'
+          curl -sfI "${URL}sw.js" > /dev/null
+          echo "Live: $URL" >> "$GITHUB_STEP_SUMMARY"

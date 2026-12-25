@@ -3,6 +3,8 @@
 A Markdown editor for plans that are reviewed: the source beside its preview, comments on any passage, and the comments as instructions for a model of language. The whole interface is written in F#,
 compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fsharp-wasm) and drawn on one canvas.
 
+**Use it**: <https://fsharp-wasm.github.io/fsharp-wasm-plan-editor/>. There is no server: documents stay in the browser, the page's content security policy lets nothing leave it, and after the first visit it opens offline.
+
 ## What it does
 
 - **Write**: source with line numbers, soft wrap, highlighting, list continuation and undo; a preview that shows the selection and the comments, follows the caret and ticks tasks.
@@ -21,7 +23,7 @@ compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fshar
 git submodule update --init
 git -C lib/graphics submodule update --init lib/GlyphAura
 FSHARP_WASM_DIR=../fsharp-wasm FSHARP_COMPILER=…/fsc.dll bash build/build.sh   # or FSHARP_WASM_BIN=<release binary>
-bash build/serve.sh                                                            # http://127.0.0.1:8080/web/
+bash build/serve.sh                                                            # dist/site, as Pages serves it: http://127.0.0.1:8080/site/
 ```
 
 ## Test

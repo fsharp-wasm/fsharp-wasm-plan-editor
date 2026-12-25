@@ -97,3 +97,8 @@ jobs:
         with:
           name: PlanEditor.wasm
           path: dist/PlanEditor.wasm
+      # what pages.yml publishes: the site the browser test ran against
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: dist/site
