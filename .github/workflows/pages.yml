@@ -47,13 +47,12 @@ jobs:
           [ -n "$run_id" ] || { echo "::error::no successful CI run on $BRANCH to publish"; exit 1; }
           gh run download "$run_id" --name pages --dir site
           echo "Publishing the site of CI run $run_id" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - name: Publish
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
       - name: The live site answers
         env:
           URL: ${{ steps.deployment.outputs.page_url }}
