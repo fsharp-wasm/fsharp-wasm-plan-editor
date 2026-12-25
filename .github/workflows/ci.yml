@@ -7,7 +7,7 @@ on:
 
 env:
   # the compiler the module is built with (a fsharp-wasm revision; replace by a release binary when there is one)
-  COMPILER_REF: da25711743b50ff118012ab4d173fd6c4238421c
+  COMPILER_REF: d8eb8da9e49176bf33a68d9d1ccc2731ac5df332
 
 jobs:
   # The editor under .NET: it builds, and the scripted session passes through the real hit tester and key path.
