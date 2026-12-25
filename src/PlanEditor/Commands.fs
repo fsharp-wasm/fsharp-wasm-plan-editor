@@ -2,6 +2,7 @@
 namespace FSharp.Wasm.PlanEditor
 
 open FSharp.Gui
+open FSharp.Gui.Review
 open FSharp.Graphics.Icons
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Icons
@@ -21,7 +22,7 @@ module EditorCommands =
 
     let private icon (i: Icon) = Commands.withIcon (fun size color -> IconScene.view size color i)
     let private command id group title keys (msg: Msg) = Commands.make id group title keys (fun (_: Model) -> msg)
-    let private selected (m: Model) = m.Selected <> 0
+    let private selected (m: Model) = m.Panel.Selected <> 0
     let private toMode (id: string) (title: string) (key: string) (mode: Mode) =
         command id "View" title [ key ] (Set(fun m -> { m with Mode = mode; Area = Write })) |> Commands.whenActive (fun (m: Model) -> m.Mode = mode)
 
@@ -29,7 +30,7 @@ module EditorCommands =
         [ command "doc.new" "Document" "New document" [] NewDocument |> icon Lucide.filePlus
           command "doc.open" "Document" "Open a Markdown or review file…" [ "Ctrl+O" ] ImportFile |> icon Lucide.folderOpen
           command "doc.save" "Document" "Download the Markdown" [ "Ctrl+S" ] DownloadDocument |> icon Lucide.save
-          command "doc.rename" "Document" "Rename the document" [] (Compose Title) |> icon Lucide.pencil
+          command "doc.rename" "Document" "Rename the document" [] (Comments(Compose Title)) |> icon Lucide.pencil
           command "doc.list" "Document" "All documents" [] (Set(fun m -> { m with Area = Documents })) |> icon Lucide.folder
 
           command "edit.undo" "Edit" "Undo" [ "Ctrl+Z"; "Undo" ] Undo |> icon Lucide.undo2
@@ -39,20 +40,20 @@ module EditorCommands =
           command "edit.paste" "Edit" "Paste" [ "Ctrl+V" ] PasteText |> icon Lucide.clipboardPaste
 
           Commands.make "comment.add" "Comment" "Comment the selection, or save" [ "Ctrl+M"; "Ctrl+Enter" ] (fun (m: Model) ->
-              if m.Composer.IsSome then Submit else Compose(OnPassage(Some(passage m))))
+              Comments(if m.Panel.Composer.IsSome then Submit else Compose(OnPassage(Some(passage m)))))
           |> icon Lucide.plus
-          command "comment.whole" "Comment" "Comment on the whole document" [ "Ctrl+Shift+M" ] (Compose(OnPassage None)) |> icon Lucide.quote
-          command "comment.next" "Comment" "Next comment" [ "Ctrl+G" ] (Step 1) |> icon Lucide.arrowDown
-          command "comment.previous" "Comment" "Previous comment" [ "Ctrl+Shift+G" ] (Step -1) |> icon Lucide.arrowUp
-          Commands.make "comment.done" "Comment" "Mark the comment done or open" [ "Ctrl+D" ] (fun (m: Model) -> ToggleDone m.Selected)
+          command "comment.whole" "Comment" "Comment on the whole document" [ "Ctrl+Shift+M" ] (Comments(Compose(OnPassage None))) |> icon Lucide.quote
+          command "comment.next" "Comment" "Next comment" [ "Ctrl+G" ] (Comments(Step 1)) |> icon Lucide.arrowDown
+          command "comment.previous" "Comment" "Previous comment" [ "Ctrl+Shift+G" ] (Comments(Step -1)) |> icon Lucide.arrowUp
+          Commands.make "comment.done" "Comment" "Mark the comment done or open" [ "Ctrl+D" ] (fun (m: Model) -> Comments(ToggleDone m.Panel.Selected))
           |> Commands.whenEnabled selected |> icon Lucide.check
-          Commands.make "comment.delete" "Comment" "Delete the comment" [] (fun (m: Model) -> Delete m.Selected) |> Commands.whenEnabled selected |> icon Lucide.trash2
+          Commands.make "comment.delete" "Comment" "Delete the comment" [] (fun (m: Model) -> Comments(Delete m.Panel.Selected)) |> Commands.whenEnabled selected |> icon Lucide.trash2
 
           toMode "view.both" "Source and preview" "Ctrl+0" Both |> icon Lucide.columns2
           toMode "view.source" "Source only" "Ctrl+1" Source |> icon Lucide.code
           toMode "view.preview" "Preview only" "Ctrl+2" Preview |> icon Lucide.eye
-          command "view.tree" "View" "Comments by heading or in order" [] (Set(fun m -> { m with ByHeading = not m.ByHeading; TreeFirst = 0 }))
-          |> Commands.whenActive (fun m -> m.ByHeading) |> icon Lucide.listTree
+          command "view.tree" "View" "Comments by heading or in order" [] (Set(fun m -> { m with Panel = { m.Panel with ByHeading = not m.Panel.ByHeading; TreeFirst = 0 } }))
+          |> Commands.whenActive (fun m -> m.Panel.ByHeading) |> icon Lucide.listTree
           command "view.navigation" "View" "Names of the areas" [] (Set(fun m -> { m with Collapsed = not m.Collapsed }))
 
           command "ai.copy" "AI" "Copy the review for the AI" [ "Ctrl+Shift+C" ] (CopyOutput Bundle) |> icon Lucide.upload

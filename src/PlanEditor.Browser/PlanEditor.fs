@@ -18,11 +18,11 @@ open FSharp.Wasm.Server
 open FSharp.Wasm.Store
 open FSharp.Wasm.PlanEditor
 
-/// The tabs of this origin that have a document open: a `BroadcastChannel`, the bytes as hexadecimal text.
-let private tabs (name: string) (hear: byte[] -> unit) : Link =
-    let channel = Browser.Channel.join name (fun text -> Hex.decode text |> Option.iter hear)
-    { Post = fun data -> channel.Post(Hex.encode data)
-      Close = channel.Close }
+/// The tabs of this origin that have a document open: a `BroadcastChannel`.
+let private tabs : string -> (byte[] -> unit) -> Link =
+    Link.overText (fun name hear ->
+        let channel = Browser.Channel.join name hear
+        channel.Post, channel.Close)
 
 let private effects () : Effects =
     { // `localStorage` answers before the call returns, so that what is saved while the page is left is saved

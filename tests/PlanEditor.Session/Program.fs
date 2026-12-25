@@ -10,8 +10,10 @@ open FSharp.Graphics.Scene
 open FSharp.Graphics.Render
 open FSharp.Graphics.Host
 open FSharp.Gui
+open FSharp.Gui.Review
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
+open FSharp.Wasm.Server
 open FSharp.Wasm.Store
 open FSharp.Wasm.PlanEditor
 
@@ -99,7 +101,7 @@ let main argv =
     app.Dispatch(NewDocument)
     frame None
     check "a new document is the one that is open" ((review ()).Name = "Plan" && app.Documents.Length = 2)
-    app.Dispatch(Jump 0)
+    app.Dispatch(Comments(Jump 0))
     chord "Ctrl+A"
     typed "# Release plan"
     for line in [ ""; ""; "## Goals"; ""; "Ship the compiler in March and announce it."; ""; "## Steps"; ""; "- [ ] freeze the branch"; "- [ ] write the notes" ] |> List.tail do
@@ -122,13 +124,13 @@ let main argv =
     // ---- commenting -----------------------------------------------------------------------------
     selectWord "Ship the compiler" "in March"
     chord "Ctrl+M"
-    check "a chord opens the box on the selection, and the box has the focus" ((m ()).Composer.IsSome && (m ()).Ui.Focus = Some "composer")
+    check "a chord opens the box on the selection, and the box has the focus" ((m ()).Panel.Composer.IsSome && (m ()).Ui.Focus = Some "composer")
     typed "Give a date and say who announces."
     shot "plan-3-composing"
     chord "Ctrl+Enter"
     let first = (review ()).Comments |> List.tryHead
     check "the comment is on the passage" (first |> Option.exists (fun c -> c.Quote = "in March" && c.Body = "Give a date and say who announces." && c.Kind = Kind.Change))
-    check "the box is closed and the source has the focus again" ((m ()).Composer.IsNone && (m ()).Ui.Focus = Some "source")
+    check "the box is closed and the source has the focus again" ((m ()).Panel.Composer.IsNone && (m ()).Ui.Focus = Some "source")
 
     selectWord "freeze the branch" "freeze the branch"
     clickControl "panel/add"
@@ -146,7 +148,7 @@ let main argv =
     let comment (needle: string) = (review ()).Comments |> List.find (fun c -> c.Body.Contains needle)
     let date = comment "Give a date"
     clickControl ("tree/c" + string date.Id)
-    check "a row of the tree looks at the comment and puts the caret on its passage" ((m ()).Selected = date.Id && (m ()).Text.Buffer.Caret = date.Passage.Value.From)
+    check "a row of the tree looks at the comment and puts the caret on its passage" ((m ()).Panel.Selected = date.Id && (m ()).Text.Buffer.Caret = date.Passage.Value.From)
     check "the card is under the tree" (has "card" && has "card/reply")
     clickControl "card/reply"
     typed "The maintainer announces it."
@@ -297,9 +299,9 @@ let main argv =
     left.Dispatch(Typed "\n")
     deliver [ left; right ]
     check "a caret stays on its text" (right.Model.Text.Buffer.Caret = { Line = 3; Col = 6 })
-    left.Dispatch(Compose(OnPassage(Some { From = { Line = 3; Col = 0 }; To = { Line = 3; Col = 2 } })))
+    left.Dispatch(Comments(Compose(OnPassage(Some { From = { Line = 3; Col = 0 }; To = { Line = 3; Col = 2 } }))))
     left.Dispatch(Typed "drop the arrows")
-    left.Dispatch Submit
+    left.Dispatch(Comments Submit)
     deliver [ left; right ]
     check "a comment arrives with its passage" (right.Review.Comments.Length = left.Review.Comments.Length && right.Review.Comments.Head.Body = "drop the arrows")
     right.Dispatch Undo

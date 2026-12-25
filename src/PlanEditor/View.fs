@@ -7,6 +7,7 @@ open FSharp.Graphics.Scene
 open FSharp.Graphics.SceneDsl
 open FSharp.Graphics.Icons
 open FSharp.Gui
+open FSharp.Gui.Review
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Icons
 open FSharp.Wasm.Review
@@ -39,20 +40,10 @@ module View =
         let all = entriesOf s tools
         if Toolbar.width s.Ui all + 16.0f <= width then all else entriesOf s fewTools
 
-    /// The passages of the listed comments, the looked-at one and the one that is being written.
-    let private marks (s: Screen) : TextMark list =
-        let th = s.Ui.Theme
-        [ for c in s.Review.Comments do
-            match c.Passage with
-            | Some r when c.Id = s.Model.Selected || not (Model.visible s.Model.Filter [ c ]).IsEmpty ->
-                yield { Id = "c" + string c.Id; From = r.From; To = r.To; Color = Screen.kindColor th c.Kind; Strong = (c.Id = s.Model.Selected) }
-            | _ -> ()
-          match s.Model.Composer with
-          | Some { Target = OnPassage(Some r); Kind = k } -> yield { Id = "new"; From = r.From; To = r.To; Color = Screen.kindColor th k; Strong = true }
-          | _ -> () ]
+    let private marks (s: Screen) : TextMark list = PanelView.marks s.Ui.Theme s.Review s.Model.Panel
 
     let private mark (s: Screen) (id: string) =
-        if id.StartsWith "c" then Screen.send s (Select(int (id.Substring 1)))
+        if id.StartsWith "c" then Screen.send s (Comments(Select(int (id.Substring 1))))
 
     let private source (s: Screen) (dim: Vec2) : Scene =
         let ui = s.Ui
@@ -61,7 +52,7 @@ module View =
         CodeEditor.view ui "source" "Markdown source"
             { CodeEditor.make s.Caches.Source s.Model.Text.Buffer with
                 Width = dim.X; Height = dim.Y; Scroll = s.Model.Text.Scroll; Active = Ui.isFocused ui "source"
-                Spans = MarkdownTint.spans ui.Theme (s.Caches.Parsed.Get lines) lines
+                Spans = MarkdownTint.spans ui.Theme (s.Caches.Panel.Parsed.Get lines) lines
                 Marks = marks s
                 OnScroll = fun v -> Screen.send s (ScrollSource v)
                 OnPlace = fun p extend -> Screen.send s (Place(p, extend, false))
@@ -73,8 +64,8 @@ module View =
         s.Caches.PreviewHeight <- dim.Y
         let lines = s.Model.Text.Buffer.Lines
         Group [ rectangle { bounds 0.0f 0.0f dim.X dim.Y; fill ui.Theme.Surface }
-                MarkdownView.view ui "preview" "Preview"
-                    { MarkdownView.make s.Caches.Preview (s.Caches.Parsed.Get lines) lines with
+                DocumentView.view ui "preview" "Preview"
+                    { DocumentView.make s.Caches.Preview (s.Caches.Elements.Get lines) lines with
                         Width = dim.X; Height = dim.Y; Scroll = s.Model.PreviewScroll; Marks = marks s; Selection = Buffer.range s.Model.Text.Buffer
                         OnScroll = fun v -> Screen.set s (fun m -> { m with PreviewScroll = v })
                         OnPlace = fun p extend -> Screen.send s (Place(p, extend, true))
@@ -108,16 +99,19 @@ module View =
                     | Toolbar.Item t when (EditorCommands.find t.Id).Active s.Model ->
                         yield rectangle { bounds (x + 6.0f) (Toolbar.toolSize ui - 2.0f) (w - 12.0f) 2.0f; fill th.Indicator }
                     | _ -> () ]
+        let comments (width: float32) (height: float32) =
+            let add () = Screen.send s ((EditorCommands.find "comment.add").Run s.Model)
+            PanelView.view ui Comments s.Caches.Panel s.Review s.Model.Panel add width height
         let panes =
             if dim.X < 720.0f then
                 let upper = Scalar.floor (body.Y * 0.55f)
-                Group [ editors s (Vec2.create body.X upper); shift 0.0f upper (Panels.view s body.X (body.Y - upper)) ]
+                Group [ editors s (Vec2.create body.X upper); shift 0.0f upper (comments body.X (body.Y - upper)) ]
             else
                 SplitPane.view ui "side" "Text and comments"
                     { Width = body.X; Height = body.Y; Ratio = s.Model.Side; Min = 280.0f
                       OnRatio = fun r -> Screen.set s (fun m -> { m with Side = r })
                       First = editors s
-                      Second = fun sz -> Panels.view s sz.X sz.Y }
+                      Second = fun sz -> comments sz.X sz.Y }
         Group [ shift 8.0f 5.0f (Group [ Toolbar.view ui "tools" "Editor" bar; lit ])
                 rectangle { bounds 0.0f (top - 1.0f) dim.X 1.0f; fill th.Border }
                 shift 0.0f top panes ]
@@ -163,15 +157,10 @@ module View =
         match s.Model.Toast with
         | ValueNone -> Empty
         | ValueSome text ->
-            let ui = s.Ui
-            let th = ui.Theme
             let beside = Shell.menuSize + 12.0f
-            let text = Screen.ellipsis ui th.FontSize (window.X - beside - 44.0f) text
-            let w = Ui.textWidth ui th.FontSize text + 32.0f
+            let pill, w = Toast.pill s.Ui (window.X - beside - 12.0f) text
             // in the header: a toast takes the pointer from what it lies on, and nothing there is to be pressed but the menu of a phone
-            shift (Scalar.max' beside ((window.X - w) * 0.5f)) ((Shell.headerHeight - 38.0f) * 0.5f)
-                (Group [ rectangle { bounds 0.0f 0.0f w 38.0f; radius 19.0f; fill th.SurfaceRaised; stroke th.Border 1.0f; shadow 0 8 24 (rgba 0 0 0 150) }
-                         shift 16.0f 11.0f (Screen.label ui th.FontSize th.Text text) ])
+            shift (Scalar.max' beside ((window.X - w) * 0.5f)) ((Shell.headerHeight - 38.0f) * 0.5f) pill
 
     /// `output` is the text the export page shows, asked for only when it does.
     let view (s: Screen) (window: Vec2) (output: unit -> string) : Scene =

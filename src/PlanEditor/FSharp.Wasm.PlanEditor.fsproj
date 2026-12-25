@@ -14,7 +14,6 @@
     <Compile Include="Session.fs" />
     <Compile Include="Commands.fs" />
     <Compile Include="Screen.fs" />
-    <Compile Include="Panels.fs" />
     <Compile Include="Areas.fs" />
     <Compile Include="View.fs" />
     <Compile Include="App.fs" />
@@ -26,11 +25,15 @@
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Documents/FSharp.Wasm.Documents.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Edit/FSharp.Wasm.Edit.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Icons/FSharp.Wasm.Icons.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Info/FSharp.Wasm.Info.fsproj" />
+    <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Info.Markdown/FSharp.Wasm.Info.Markdown.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Markdown/FSharp.Wasm.Markdown.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Review/FSharp.Wasm.Review.fsproj" />
     <ProjectReference Include="../../lib/fsharp-wasm-core/FSharp.Wasm.Store/FSharp.Wasm.Store.fsproj" />
     <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Icons/FSharp.Graphics.Icons.fsproj" />
     <ProjectReference Include="../../lib/gui/src/FSharp.Gui/FSharp.Gui.fsproj" />
+    <ProjectReference Include="../../lib/gui/src/FSharp.Gui.Document/FSharp.Gui.Document.fsproj" />
     <ProjectReference Include="../../lib/gui/src/FSharp.Gui.Markdown/FSharp.Gui.Markdown.fsproj" />
+    <ProjectReference Include="../../lib/gui/src/FSharp.Gui.Review/FSharp.Gui.Review.fsproj" />
   </ItemGroup>
 </Project>

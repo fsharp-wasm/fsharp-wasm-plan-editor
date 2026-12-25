@@ -5,6 +5,8 @@ open FSharp.Math
 open FSharp.Graphics.Core
 open FSharp.Graphics.Scene
 open FSharp.Gui
+open FSharp.Gui.Review
+open FSharp.Wasm.Server
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
 open FSharp.Wasm.Store
@@ -51,7 +53,7 @@ type App(text: ITextEngine, effects: Effects) =
     let caches = Caches text
     let mutable model = Model.start [| "" |]
     let mutable version = 0
-    let mutable toastSeen : (string * float32) voption = ValueNone
+    let toasts = Toast.Timer 2600.0f
 
     let notify (t: string) =
         model <- { model with Toast = ValueSome t }
@@ -63,37 +65,31 @@ type App(text: ITextEngine, effects: Effects) =
         let buffer = model.Text.Buffer
         let carry = Editing.carry (Diff.splices buffer.Lines lines)
         caches.Source.Reflow lines
-        let composer =
-            model.Composer
-            |> Option.map (fun c ->
-                match c.Target with
-                | OnPassage(Some r) -> { c with Target = OnPassage(Some { From = carry r.From; To = carry r.To }) }
-                | _ -> c)
         let waiting = model.Answer.IsSome
         model <-
             { model with
                 Text = { model.Text with Buffer = { Lines = lines; Anchor = carry buffer.Anchor; Caret = carry buffer.Caret }; Goal = ValueNone }
-                Composer = composer
+                Panel = Panel.carried carry model.Panel
                 Answer = None }
         version <- version + 1
         if waiting then notify "Changed in another tab: paste the answer again"
 
-    let session =
-        Session(
-            effects.Store, effects.Now, effects.Join,
+    let documents =
+        Workspace<Review>(
+            PlanDocuments.kind effects.Now, effects.Store, effects.Now, effects.Join,
             (fun (review: Review) ->
                 model <- Model.opened review.Lines model
                 version <- version + 1),
             remoted,
             notify)
 
-    do session.Start()
+    do documents.Start()
 
-    let review () = session.Review
+    let review () = documents.Document
 
     let field () : Field voption =
         match model.Ui.Focus with
-        | Some "composer" when model.Composer.IsSome && model.Area = Write -> ValueSome Box
+        | Some Panel.Box when model.Panel.Composer.IsSome && model.Area = Write -> ValueSome Box
         | Some "source" when model.Area = Write -> ValueSome Document
         | _ -> ValueNone
 
@@ -115,34 +111,28 @@ type App(text: ITextEngine, effects: Effects) =
                 Text = { next with Scroll = caches.Source.Reveal(caret, next.Scroll, caches.SourceHeight) }
                 PreviewScroll = previewAt caret.Line model.PreviewScroll }
 
-    /// An editor changed: a splice of the document goes into the review — typed ones join into one step to undo, the others (`label`) are steps of their own.
-    let edited (where: Field) (label: string voption) (next: Editing, splice: Splice voption) =
-        match where with
-        | Box ->
-            caches.Box.Reflow next.Buffer.Lines
-            let scrolled = { next with Scroll = caches.Box.Reveal(next.Buffer.Caret, next.Scroll, 104.0f) }
-            model <- { model with Composer = model.Composer |> Option.map (fun c -> { c with Text = scrolled }) }
-        | Document ->
-            match splice with
-            | ValueSome s ->
-                match label with
-                | ValueSome l -> (review ()).Splice(l, [ s ])
-                | ValueNone -> (review ()).Type s
-            | ValueNone -> (review ()).Seal()
-            show { next with Buffer = { next.Buffer with Lines = (review ()).Lines } }
+    /// The document's editor changed: a splice of it goes into the review — typed ones join into one step to undo, the others (`label`) are steps of their own.
+    let edited (label: string voption) (next: Editing, splice: Splice voption) =
+        match splice with
+        | ValueSome s ->
+            match label with
+            | ValueSome l -> (review ()).Splice(l, [ s ])
+            | ValueNone -> (review ()).Type s
+        | ValueNone -> (review ()).Seal()
+        show { next with Buffer = { next.Buffer with Lines = (review ()).Lines } }
 
     let editing (where: Field) : Editing voption =
         match where with
         | Document -> ValueSome model.Text
         | Box ->
-            match model.Composer with
+            match model.Panel.Composer with
             | Some c -> ValueSome c.Text
             | None -> ValueNone
 
     let change (label: string voption) (where: Field) (edit: Buffer -> Keyed) =
-        match editing where with
-        | ValueSome e -> edited where label (Editing.apply e (edit e.Buffer))
-        | ValueNone -> ()
+        match where with
+        | Document -> edited label (Editing.apply model.Text (edit model.Text.Buffer))
+        | Box -> model <- { model with Panel = Panel.edit caches.Panel edit model.Panel }
 
     /// The document was changed from outside the editor (undo, a comment, a revision).
     let refresh () = show (Editing.follow (review ()).Lines model.Text)
@@ -156,56 +146,23 @@ type App(text: ITextEngine, effects: Effects) =
             show { model.Text with Buffer = place r.From false model.Text.Buffer; Goal = ValueNone }
         | None -> ()
 
-    /// Look at a comment: its passage, its card and its row of the tree.
-    let select (ui: Ui<Msg>) (id: int) =
-        match (review ()).TryComment id with
-        | Some c ->
-            model <- { model with Selected = id; CardScroll = 0.0f; Area = Write; Composer = None }
-            reveal c
-            let rows = Tree.rows (Panels.isOpen model) (Panels.roots { Ui = ui; Model = model; Review = review (); Caches = caches; Documents = []; Current = ""; State = Clean } 360.0f)
-            let at = Tree.indexOf rows ("c" + string id)
-            model <- { model with TreeFirst = Tree.reveal model.TreeFirst caches.TreeCount at }
-        | None -> ()
+    let reveal (p: Pos) =
+        (review ()).Seal()
+        show { model.Text with Buffer = place p false model.Text.Buffer; Goal = ValueNone }
 
-    let compose (target: Target) =
-        let comment =
-            match target with
-            | Change id -> (review ()).TryComment id
-            | _ -> None
-        let initial =
-            match target, comment with
-            | _, Some c -> c.Body
-            | Title, _ -> (review ()).Name
-            | _ -> ""
-        let e = Editing.start (Lines.ofText initial)
-        let box = { Target = target; Kind = (match comment with Some c -> c.Kind | None -> Kind.Change); Text = { e with Buffer = Buffer.moveTo (Lines.last e.Buffer.Lines) false e.Buffer } }
-        model <- { model with Composer = Some box; Area = Write; Palette = None; Ui = focus "composer" }
+    /// What the comments column asks of the editor around it.
+    let asked (effect: PanelEffect) =
+        match effect with
+        | Writing -> model <- { model with Area = Write; Palette = None }
+        | Reveal p -> reveal p
+        | FocusBox -> model <- { model with Ui = focus Panel.Box }
+        | FocusText -> model <- { model with Ui = focus "source" }
+        | Say t -> notify t
 
-    let submit (c: Composer) =
-        let body = (Editing.text c.Text).Trim()
-        let done' (selected: int) (toast: string) =
-            model <- { model with Composer = None; Selected = selected; CardScroll = 0.0f; Ui = focus "source"; Toast = ValueSome toast }
-        // removing and keeping say what they ask for; the other kinds need the words
-        let said =
-            match c.Target, c.Kind, body with
-            | OnPassage _, Kind.Remove, "" -> "Remove this."
-            | OnPassage _, Kind.Keep, "" -> "Keep this as it is."
-            | _ -> body
-        if said = "" then notify "Write what should be done first"
-        else
-            let r = review ()
-            match c.Target with
-            | OnPassage passage -> done' (r.Add(passage, c.Kind, said, You, effects.Now())) "Comment added"
-            | Change id ->
-                r.SetBody(id, said)
-                r.SetKind(id, c.Kind)
-                done' id "Comment saved"
-            | Respond id ->
-                r.Reply(id, You, said, effects.Now())
-                done' id "Reply added"
-            | Title ->
-                r.Rename((Lines.ofText said).[0])
-                done' model.Selected "Renamed"
+    let panel (msg: PanelMsg) =
+        let next, wanted = Panel.update caches.Panel (review ()) effects.Now msg model.Panel
+        model <- { model with Panel = next }
+        List.iter asked wanted
 
     let answered (answer: string) =
         match Response.read (review ()).Snapshot answer with
@@ -214,11 +171,7 @@ type App(text: ITextEngine, effects: Effects) =
         | Error e -> notify e
 
     let apply (r: Response) (requestedOnly: bool) =
-        let splices =
-            if requestedOnly then r.Splices |> List.filter (fun s -> not (List.contains s r.Unrequested))
-            else r.Splices
-        let resolved = r.Verdicts |> List.choose (fun v -> if v.Outcome = Applied then Some v.Id else None)
-        (review ()).Revise(splices, r.Answers, resolved, Ai, effects.Now())
+        Response.apply (review ()) requestedOnly (effects.Now()) r
         model <- { model with Answer = None }
         refresh ()
         notify ("Applied; Ctrl+Z takes it back")
@@ -251,9 +204,9 @@ type App(text: ITextEngine, effects: Effects) =
         if dot > 0 then name.Substring(0, dot) else name
 
     member _.Model = model
-    member _.Review : Review = session.Review
-    member _.Documents = session.Documents
-    member _.SaveState = session.State
+    member _.Review : Review = review ()
+    member _.Documents = documents.Documents
+    member _.SaveState = documents.State
     member _.Caches = caches
     member _.Version = version
     member _.Animating = model.Toast.IsSome
@@ -299,49 +252,22 @@ type App(text: ITextEngine, effects: Effects) =
                 | ValueSome f -> change (ValueSome "cut") f (Buffer.replace "")
                 | ValueNone -> ()
         | PasteText -> effects.Read(fun t -> if t <> "" then this.Dispatch(InsertText t))
-        | Compose target -> compose target
-        | ComposePlace(p, extend) -> change ValueNone Box (place p extend >> Moved)
-        | ComposeSelect(a, z) -> change ValueNone Box (place a false >> place z true >> Moved)
-        | Submit ->
-            match model.Composer with
-            | Some c -> submit c
-            | None -> ()
+        | Comments m -> panel m
         | Cancel ->
             if model.Help then model <- { model with Help = false }
             elif model.Answer.IsSome then model <- { model with Answer = None }
-            elif model.Composer.IsSome then model <- { model with Composer = None; Ui = focus "source" }
+            elif model.Panel.Composer.IsSome then model <- { model with Panel = { model.Panel with Composer = None }; Ui = focus "source" }
             elif model.Drawer then model <- { model with Drawer = false }
             elif model.Area <> Write then model <- { model with Area = Write }
-            else model <- { model with Selected = 0 }
-        | Select id -> select (this.Ui 0.0f) id
-        | Step delta ->
-            let listed = Model.visible model.Filter (review ()).Comments |> List.map (fun c -> c.Id) |> Array.ofList
-            if listed.Length > 0 then
-                let next =
-                    match Array.tryFindIndex (fun i -> i = model.Selected) listed with
-                    | Some i -> ((i + delta) % listed.Length + listed.Length) % listed.Length
-                    | None -> if delta > 0 then 0 else listed.Length - 1
-                select (this.Ui 0.0f) listed.[next]
-        | Jump line ->
-            (review ()).Seal()
-            model <- { model with Ui = focus "source"; Area = Write }
-            show { model.Text with Buffer = place { Line = line; Col = 0 } false model.Text.Buffer; Goal = ValueNone }
-        | ToggleDone id ->
-            match (review ()).TryComment id with
-            | Some c -> (review ()).SetStatus(id, (if c.Status = Done then Open else Done))
-            | None -> ()
-        | SetStatus(id, status) -> (review ()).SetStatus(id, status)
-        | Delete id ->
-            (review ()).Delete id
-            model <- { model with Selected = 0 }
+            else model <- { model with Panel = { model.Panel with Selected = 0 } }
         | NewDocument ->
-            session.New("Plan", "# New plan\n\n")
+            PlanDocuments.add documents "Plan" "# New plan\n\n"
             model <- { model with Area = Write; Ui = focus "source" }
         | OpenDocument id ->
-            session.Open id
+            documents.Open id
             model <- { model with Area = Write; Ui = focus "source" }
         | RemoveDocument id ->
-            session.Remove id
+            documents.Remove id
             notify "Document deleted"
         | ImportFile ->
             let endings = String.concat "," (importEndings :: List.map fst documentReaders)
@@ -350,13 +276,13 @@ type App(text: ITextEngine, effects: Effects) =
                 | Some read -> this.Dispatch(ImportedDocument(name, read content))
                 | None -> this.Dispatch(Imported(name, textOf content)))
         | Imported(name, content) ->
-            session.New(titleOf name, content)
+            PlanDocuments.add documents (titleOf name) content
             model <- { model with Area = Write; Ui = focus "source" }
             notify ("Opened " + name)
         | ImportedDocument(name, result) ->
             match result with
             | Ok document ->
-                session.Import(titleOf name, document)
+                PlanDocuments.import documents (titleOf name) document
                 model <- { model with Area = Write; Ui = focus "source" }
                 notify (
                     match document.Remarks.Length with
@@ -411,17 +337,19 @@ type App(text: ITextEngine, effects: Effects) =
                 | None -> ()
             match field () with
             | ValueSome where when not (EditorCommands.isCommand key) ->
-                let title = match model.Composer with Some { Target = Title } -> true | _ -> false
-                if where = Box && title && key = "Enter" then this.Dispatch Submit
-                else
-                    let flow, height = if where = Box then caches.Box, 104.0f else caches.Source, caches.SourceHeight
-                    let page = max 1 (int (height / flow.RowHeight) - 1)
-                    match editing where with
-                    | ValueSome e ->
-                        match Editing.key flow page model.Ui.Shift key e with
-                        | Some result -> edited where ValueNone result
+                match where with
+                | Box ->
+                    match model.Panel.Composer with
+                    | Some { Target = Title } when key = "Enter" -> this.Dispatch(Comments Submit)
+                    | _ ->
+                        match Panel.key caches.Panel model.Ui.Shift key model.Panel with
+                        | Some next -> model <- { model with Panel = next }
                         | None -> command ()
-                    | ValueNone -> command ()
+                | Document ->
+                    let page = max 1 (int (caches.SourceHeight / caches.Source.RowHeight) - 1)
+                    match Editing.key caches.Source page model.Ui.Shift key model.Text with
+                    | Some result -> edited ValueNone result
+                    | None -> command ()
             | _ -> command ()
 
     member private this.Type(typed: string) =
@@ -437,23 +365,17 @@ type App(text: ITextEngine, effects: Effects) =
                 | None -> ()
 
     /// Call it on every frame, before drawing: the document saves itself when it is quiet.
-    member _.Tick(nowMs: float) = session.Tick nowMs
+    member _.Tick(nowMs: float) = documents.Tick nowMs
 
     /// Save now (the page is being left).
-    member _.Flush() = session.Flush()
+    member _.Flush() = documents.Flush()
 
     /// The scene of the current state for a window of `size`; `time` (milliseconds) drives the caret and the life of a toast.
     member this.Build(time: float32, size: Vec2) : Scene =
-        (match model.Toast with
-         | ValueSome t ->
-            match toastSeen with
-            | ValueSome(seen, at) when seen = t ->
-                if time - at > 2600.0f then model <- { model with Toast = ValueNone }
-            | _ -> toastSeen <- ValueSome(t, time)
-         | ValueNone -> toastSeen <- ValueNone)
+        if toasts.Expired(model.Toast, time) then model <- { model with Toast = ValueNone }
         let screen =
-            { Ui = this.Ui time; Model = model; Review = session.Review; Caches = caches
-              Documents = session.Documents; Current = session.Current; State = session.State }
+            { Ui = this.Ui time; Model = model; Review = review (); Caches = caches
+              Documents = documents.Documents; Current = documents.Current; State = documents.State }
         View.view screen size (fun () ->
-            let _, _, content = Outputs.render model.Output session.Review.Snapshot
+            let _, _, content = Outputs.render model.Output (review ()).Snapshot
             content)

@@ -37,11 +37,11 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 
 | Path | What |
 |---|---|
-| `src/PlanEditor` | model, commands, views and the host of the application |
+| `src/PlanEditor` | what is the editor's own: its screen, commands, views, and the host that joins the blocks below |
 | `src/PlanEditor.Browser` | the exports of the module and the effects of a browser |
-| `lib/fsharp-wasm-core` | `Markdown`, `Review`, `Edit`, `Store`: the data |
-| `lib/backend` | the Ghost protocol: the codec and the replicas that keep places in step |
-| `lib/gui` | the shell, the editor, the preview, the split pane, the tree, the palette |
+| `lib/fsharp-wasm-core` | `Markdown`, `Info` (the preview is set from its elements), `Review`, `Documents`, `Edit`, `Store`: the data |
+| `lib/backend` | `Workspace`: the list of documents, saving, and the Ghost replicas that keep places in step |
+| `lib/gui` | the shell and widgets, `Gui.Document` (the preview), `Gui.Review` (comments, revision, export) |
 | `lib/graphics`, `lib/runtime` | the scene graph and the browser glue |
 
 ## Limits (2026-12-24)
