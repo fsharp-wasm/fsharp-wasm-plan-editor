@@ -14,7 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/PlanEditor/FSharp.Wasm.PlanEditor.fsproj" />
-    <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Render/FSharp.Graphics.Render.fsproj" />
-    <ProjectReference Include="../../lib/graphics/src/FSharp.Graphics.Host/FSharp.Graphics.Host.fsproj" />
+    <PackageReference Include="FSharp.Graphics.Render" />
+    <PackageReference Include="FSharp.Graphics.Host" />
   </ItemGroup>
 </Project>

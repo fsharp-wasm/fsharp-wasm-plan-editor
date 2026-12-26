@@ -5,27 +5,29 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  # the compiler the module is built with (a fsharp-wasm revision; replace by a release binary when there is one)
-  COMPILER_REF: d8eb8da9e49176bf33a68d9d1ccc2731ac5df332
-
 jobs:
   # The editor under .NET: it builds, and the scripted session passes through the real hit tester and key path.
   dotnet:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # main and a pull request into main: the versions the repository names; everything else also against the latest layers (tools/fw/latest.sh)
+        fw: ${{ fromJSON(github.ref_name != 'main' && github.base_ref != 'main' && '["pinned","latest"]' || '["pinned"]') }}
     steps:
       - uses: actions/checkout@v6
-      - name: Submodules
-        run: |
-          git submodule update --init
-          git -C lib/graphics submodule update --init lib/GlyphAura
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - name: The latest layers
+        if: matrix.fw == 'latest'
+        run: |
+          git clone -q --depth 1 --branch develop https://github.com/fsharp-wasm/fsharp-wasm-core "$RUNNER_TEMP/fw/fsharp-wasm-core"
+          bash "$RUNNER_TEMP/fw/fsharp-wasm-core/tools/fw/latest.sh" --fetch >> "$GITHUB_ENV"
       - name: Session test
         run: bash build/test.sh shots
       - name: Screenshots of the session
-        if: always()
+        if: matrix.fw == 'pinned' && always()
         uses: actions/upload-artifact@v7
         with:
           name: session-shots
@@ -35,43 +37,25 @@ jobs:
   # The module as WebAssembly GC: compiled by fsharp-wasm, driven in Chromium.
   wasm:
     runs-on: ubuntu-24.04   # Playwright does not support chromium on ubuntu-latest (26.04) yet
+    strategy:
+      fail-fast: false
+      matrix:
+        # main and a pull request into main: the versions the repository names; everything else also against the latest layers (tools/fw/latest.sh)
+        fw: ${{ fromJSON(github.ref_name != 'main' && github.base_ref != 'main' && '["pinned","latest"]' || '["pinned"]') }}
     steps:
       - uses: actions/checkout@v6
-      - name: Submodules
-        run: git submodule update --init
-
-      - name: Compiler checkout
-        uses: actions/checkout@v6
-        with:
-          repository: fsharp-wasm/fsharp-wasm
-          ref: ${{ env.COMPILER_REF }}
-          path: compiler
-      - name: Compiler submodules
-        run: git -C compiler submodule update --init --depth 1 vendor/Fable vendor/fsharp core
-
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
 
-      - name: Patched F# compiler (cache)
-        id: fsc
-        uses: actions/cache@v5
-        with:
-          path: compiler/vendor/fsharp/artifacts/bin/fsc/Release/net10.0
-          key: fsc-${{ runner.os }}-${{ hashFiles('compiler/.gitmodules') }}-${{ env.COMPILER_REF }}
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            10.0.303
-            10.0.x
-      - name: Patched F# compiler (build)
-        if: steps.fsc.outputs.cache-hit != 'true'
-        working-directory: compiler/vendor/fsharp
+          dotnet-version: '10.0.x'
+      - name: The latest layers
+        if: matrix.fw == 'latest'
         run: |
-          mkdir -p artifacts
-          ./build/build.sh -c Release
-          test -f artifacts/bin/fsc/Release/net10.0/fsc.dll
-
+          git clone -q --depth 1 --branch develop https://github.com/fsharp-wasm/fsharp-wasm-core "$RUNNER_TEMP/fw/fsharp-wasm-core"
+          bash "$RUNNER_TEMP/fw/fsharp-wasm-core/tools/fw/latest.sh" --fetch >> "$GITHUB_ENV"
       - name: Install wasm-tools
         env:
           WASM_TOOLS: 1.263.0
@@ -80,25 +64,27 @@ jobs:
           sudo install -m755 "$RUNNER_TEMP/wasm-tools-${WASM_TOOLS}-x86_64-linux/wasm-tools" /usr/local/bin/wasm-tools
           wasm-tools --version
 
-      - name: Build PlanEditor.wasm
-        env:
-          FSHARP_WASM_DIR: ${{ github.workspace }}/compiler
-          FSHARP_COMPILER: ${{ github.workspace }}/compiler/vendor/fsharp/artifacts/bin/fsc/Release/net10.0/fsc.dll
-        run: bash build/build.sh
-
-      - name: Install Playwright and Chromium
+      # the glue and the site script are in the npm package: installed before the build
+      - name: Install the glue, Playwright and Chromium
         run: |
           npm install --ignore-scripts
           npx playwright install --with-deps chromium
+      - name: The glue of the latest runtime
+        if: matrix.fw == 'latest'
+        run: bash "$RUNNER_TEMP/fw/fsharp-wasm-core/tools/fw/latest.sh" link
+      - name: Build PlanEditor.wasm
+        run: bash build/build.sh
       - name: Plan editor in Chromium
         run: node tests/e2e/editor.mjs
 
       - uses: actions/upload-artifact@v7
+        if: matrix.fw == 'pinned'
         with:
           name: PlanEditor.wasm
           path: dist/PlanEditor.wasm
       # what pages.yml publishes: the site the browser test ran against
       - uses: actions/upload-artifact@v7
+        if: matrix.fw == 'pinned'
         with:
           name: pages
           path: dist/site

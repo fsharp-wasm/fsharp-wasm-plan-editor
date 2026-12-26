@@ -2,7 +2,7 @@
 // and judged by what it keeps (localStorage), what it puts on the clipboard and what it draws.  The logic itself is checked by tests/PlanEditor.Session under .NET.
 //   bash build/build.sh && node tests/e2e/editor.mjs [shots-dir]
 import { fileURLToPath } from 'node:url';
-import { serve, launch, checker } from '../../lib/runtime/tests/e2e/lib.mjs';
+import { serve, launch, checker } from '@fsharp-wasm/runtime/testing';
 
 const shots = process.argv[2];
 const { server, base } = await serve(fileURLToPath(new URL('../../dist', import.meta.url)));

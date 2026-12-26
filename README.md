@@ -20,10 +20,17 @@ compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fshar
 ## Build and run
 
 ```bash
-git submodule update --init
-git -C lib/graphics submodule update --init lib/GlyphAura
-FSHARP_WASM_DIR=../fsharp-wasm FSHARP_COMPILER=…/fsc.dll bash build/build.sh   # or FSHARP_WASM_BIN=<release binary>
-bash build/serve.sh                                                            # dist/site, as Pages serves it: http://127.0.0.1:8080/site/
+npm install
+bash build/build.sh    # the compiler is the .NET tool of .config/dotnet-tools.json
+bash build/serve.sh    # dist/site, as Pages serves it: http://127.0.0.1:8080/site/
+```
+
+The platform's libraries are packages at one version (`FwVersion`, `Directory.Build.targets`). To build against the latest state of the layers checked out beside this one (AGENTS.md of the compiler,
+section 16):
+
+```bash
+eval "$(bash ../fsharp-wasm-core/tools/fw/latest.sh --export)"
+npm install && bash ../fsharp-wasm-core/tools/fw/latest.sh link
 ```
 
 ## Test
@@ -39,10 +46,13 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 |---|---|
 | `src/PlanEditor` | what is the editor's own: its screen, commands, views, and the host that joins the blocks below |
 | `src/PlanEditor.Browser` | the exports of the module and the effects of a browser |
-| `lib/fsharp-wasm-core` | `Markdown`, `Info` (the preview is set from its elements), `Review`, `Documents`, `Edit`, `Store`: the data |
-| `lib/backend` | `Workspace`: the list of documents, saving, and the Ghost replicas that keep places in step |
-| `lib/gui` | the shell and widgets, `Gui.Document` (the preview), `Gui.Review` (comments, revision, export) |
-| `lib/graphics`, `lib/runtime` | the scene graph and the browser glue |
+
+| Package | What the editor takes from it |
+|---|---|
+| `FSharp.Wasm.*` (core) | `Markdown`, `Info` (the preview is set from its elements), `Review`, `Documents`, `Edit`, `Store`: the data |
+| `FSharp.Wasm.Server.Graph` (backend) | `Workspace`: the list of documents, saving, and the Ghost replicas that keep places in step |
+| `FSharp.Gui*` | the shell and widgets, `Gui.Document` (the preview), `Gui.Review` (comments, revision, export) |
+| `FSharp.Graphics.*`, `FSharpWasmRuntime*` | the scene graph and the browser glue |
 
 ## Limits (2026-12-24)
 

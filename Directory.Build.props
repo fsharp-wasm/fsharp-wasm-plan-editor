@@ -1,5 +1,5 @@
 <Project>
-  <!-- Metadata of the projects of this repository (the submodules under lib/ have their own).  Nothing here is packaged: the editor ships as PlanEditor.wasm (build/build.sh). -->
+  <!-- Metadata of the projects of this repository; the platform comes as packages (Directory.Build.targets).  Nothing here is packaged: the editor ships as PlanEditor.wasm (build/build.sh). -->
   <PropertyGroup>
     <Version>0.1.0-preview</Version>
     <Authors>The fsharp-wasm contributors</Authors>

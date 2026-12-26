@@ -1,5 +1,5 @@
 // The built site, as GitHub Pages serves it: http://127.0.0.1:8080/site/   (bash build/build.sh first).   node build/serve.mjs [port]
-import { serve } from "../lib/runtime/tests/e2e/lib.mjs";
+import { serve } from '@fsharp-wasm/runtime/testing';
 import { fileURLToPath } from "node:url";
 
 const port = Number(process.argv[2] ?? 8080);
