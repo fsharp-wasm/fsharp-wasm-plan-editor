@@ -22,7 +22,7 @@ GLUE="$ROOT/node_modules/@fsharp-wasm/runtime"
 PROJECT="$ROOT/src/PlanEditor.Browser"
 mkdir -p "$OUT"
 cd "$ROOT"
-dotnet tool restore > /dev/null
+[[ -n "${FW_WASM:-}" ]] || dotnet tool restore > /dev/null   # FW_WASM: the compiler of a checkout, not the tool of the manifest
 # the compiler wants the reference assemblies of the project references on disk
 dotnet build "$PROJECT" -c Release --nologo -v q > /dev/null
 ${FW_WASM:-dotnet fsharp-wasm} "$PROJECT" --outDir "$OUT" --noCache
