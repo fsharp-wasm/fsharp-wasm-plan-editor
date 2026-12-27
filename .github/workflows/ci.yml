@@ -82,9 +82,8 @@ jobs:
         with:
           name: PlanEditor.wasm
           path: dist/PlanEditor.wasm
-      # what pages.yml publishes: the site the browser test ran against
+      # the site the browser test ran against: `pages` is what pages.yml publishes; `pages-latest` is a preview for cloudflare.yml
       - uses: actions/upload-artifact@v7
-        if: matrix.fw == 'pinned'
         with:
-          name: pages
+          name: ${{ matrix.fw == 'latest' && 'pages-latest' || 'pages' }}
           path: dist/site

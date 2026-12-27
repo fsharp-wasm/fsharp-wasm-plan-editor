@@ -1,0 +1,7 @@
+# The plan editor on Cloudflare: static assets only (no Worker script, nothing computed at the edge, documents stay in the browser).
+# `site` is what CI built and tested; .github/workflows/cloudflare.yml puts it here.
+name = "fsharp-wasm-plan-editor"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./site"

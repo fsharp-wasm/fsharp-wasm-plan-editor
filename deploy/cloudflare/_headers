@@ -1,0 +1,5 @@
+# What the page's own <meta> policy cannot say: nobody frames the editor.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

@@ -1,0 +1,84 @@
+name: Cloudflare
+
+# Publishes what CI built and tested — a site artifact of a CI run on the default branch, not a rebuild — to Cloudflare (static assets, deploy/cloudflare).
+#
+#   manual   Actions → Cloudflare → Run workflow: `pinned` (the released versions this repository names) or `latest` (the layers' develop, a preview)
+#
+# Needs the secrets CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID, and a workers.dev subdomain of the account.
+on:
+  workflow_dispatch:
+    inputs:
+      fw:
+        description: "Which build: pinned (released versions) or latest (a preview on the layers' develop)"
+        type: choice
+        options: [pinned, latest]
+        default: pinned
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    environment: cloudflare
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: deploy/cloudflare
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # a site artifact exists only where the browser test passed; the run as a whole may be red for the other leg.  Push runs of this branch only: never a fork's.
+      - name: The site CI built and tested
+        env:
+          NAME: ${{ inputs.fw == 'latest' && 'pages-latest' || 'pages' }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          for id in $(gh run list --workflow ci.yml --branch "$BRANCH" --event push --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" --name "$NAME" --dir deploy/cloudflare/site 2> /dev/null; then
+              echo "Deploying the \`$NAME\` artifact of CI run $id" >> "$GITHUB_STEP_SUMMARY"
+              cp deploy/cloudflare/_headers deploy/cloudflare/site/
+              exit 0
+            fi
+          done
+          echo "::error::none of the last 20 CI runs on $BRANCH has a \`$NAME\` artifact"; exit 1
+
+      - name: Deploy
+        id: deploy
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER: wrangler@4.162.0   # the version fsharp-wasm-edge checks and deploys with
+        run: |
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [ -n "${!v}" ] || { echo "::error::the secret $v is not set (environment 'cloudflare', the repository or the organisation)"; exit 1; }
+          done
+          npx --yes "$WRANGLER" deploy 2>&1 | tee deploy.log
+          url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          [ -n "$url" ] || { echo "::error::wrangler printed no workers.dev address: register the account's workers.dev subdomain"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: The live site answers
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o index.html -w '%{http_code}' "$URL/") && [ "$code" = 200 ] && break
+            sleep 10
+          done
+          [ "$code" = 200 ] || { echo "::error::the live site answered $code"; exit 1; }
+          grep -q 'http-equiv="Content-Security-Policy"' index.html
+          curl -sI "$URL/PlanEditor.wasm" | tr -d '\r' | grep -iE '^content-type: application/wasm'
+          curl -sfI "$URL/sw.js" > /dev/null
+          echo "Live: $URL" >> "$GITHUB_STEP_SUMMARY"

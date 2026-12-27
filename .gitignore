@@ -5,3 +5,5 @@ shots/
 node_modules/
 package-lock.json
 *.wat
+deploy/cloudflare/site/
+deploy/cloudflare/.wrangler/

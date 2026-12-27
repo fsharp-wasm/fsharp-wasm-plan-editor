@@ -5,6 +5,9 @@ compiled to WebAssembly GC by [fsharp-wasm](https://github.com/fsharp-wasm/fshar
 
 **Use it**: <https://fsharp-wasm.github.io/fsharp-wasm-plan-editor/>. There is no server: documents stay in the browser, the page's content security policy lets nothing leave it, and after the first visit it opens offline.
 
+**Publishing**: GitHub Pages follows a green CI run of the default branch by itself; Cloudflare is published by hand (`.github/workflows/cloudflare.yml`, "Run workflow": the released build, or a
+preview on the latest layers).
+
 ## What it does
 
 - **Write**: source with line numbers, soft wrap, highlighting, list continuation and undo; a preview that shows the selection and the comments, follows the caret and ticks tasks.
