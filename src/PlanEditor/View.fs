@@ -187,7 +187,13 @@ module View =
                     (Screen.send s)
             | None -> Empty
         let typing = m.Ui.Focus = Some "source" || m.Ui.Focus = Some "composer"
-        Ui.rootClaiming (fun k -> k = "Tab" && typing && m.Palette.IsNone) ui (Key >> Screen.send s) (Typed >> Screen.send s)
+        // what is written claims its keys, or the toolkit takes them: Tab indents, Enter and Space are typed, or are the palette's
+        let claims key =
+            match key with
+            | "Tab" -> typing && m.Palette.IsNone
+            | "Enter" | "Space" -> typing || m.Palette.IsSome
+            | _ -> false
+        Ui.rootClaiming claims ui (Key >> Screen.send s) (Typed >> Screen.send s)
             (Group [ Shell.view ui "app" frame window page
                      tooltip
                      (match m.Answer with Some r -> Areas.answer s window r | None -> Empty)
