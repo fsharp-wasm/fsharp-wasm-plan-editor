@@ -1,6 +1,7 @@
 // End-to-end: the plan editor, compiled from F# to WasmGC (dist/PlanEditor.wasm), runs in a real Chromium.  It draws everything on one canvas, so it is driven by keys and pointer events,
 // and judged by what it keeps (localStorage), what it puts on the clipboard and what it draws.  The logic itself is checked by tests/PlanEditor.Session under .NET.
 //   bash build/build.sh && node tests/e2e/editor.mjs [shots-dir]
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serve, launch, checker } from '@fsharp-wasm/runtime/testing';
 
@@ -162,6 +163,33 @@ try {
   check('and with its comments on their passages', state.raw.includes('Ann: Name the date.') && state.raw.includes('Bob: One day is enough.') && state.raw.includes('two days'), state.raw.slice(0, 600));
   if (shots) await page.screenshot({ path: `${shots}/9c-word.png` });
 
+  // the Word file goes back out: unchanged as the very file, changed with its changes tracked
+  const downloaded = async (act) => {
+    const waiting = page.waitForEvent('download');
+    await act();
+    const file = await waiting;
+    return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+  };
+  const asWord = () => downloaded(async () => {
+    await press('Control+k');
+    await page.waitForTimeout(200);
+    await page.keyboard.type('Download as Word');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Enter');
+  });
+  const same = await asWord();
+  const original = readFileSync(fileURLToPath(new URL('../fixtures/review.docx', import.meta.url)));
+  check('unchanged, the Word file goes back out byte for byte', same.name === 'review.docx' && same.bytes.equals(original), `${same.name} ${same.bytes.length} ${original.length}`);
+  await page.mouse.click(300, 400);
+  await press('Control+End');
+  await press('Enter', 'Enter');
+  await page.keyboard.type('Ship it.');
+  await quiet();
+  const changed = await asWord();
+  await quiet();
+  check('changed, the change is tracked in it', changed.bytes.includes('<w:ins ') && changed.bytes.includes('Ship it.') && changed.bytes.includes('w:author="Plan editor"'), `${changed.bytes.length}`);
+  if (shots) writeFileSync(`${shots}/review-revised.docx`, changed.bytes);
+
   // and a PDF with annotations
   const pdf = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
@@ -198,6 +226,12 @@ try {
   check('a picture in the document is drawn', await magenta() > 1000, String(await magenta()));
   check('a picture from elsewhere is not fetched unasked', fetched.length === 0, fetched.join(' '));
   await picture('9e-picture');
+
+  // the plan as paper, its picture in it
+  const paper = await downloaded(() => press('Control+Shift+E'));
+  check('Ctrl+Shift+E downloads the plan as a PDF with its picture and bookmarks',
+    paper.name.endsWith('.pdf') && paper.bytes.subarray(0, 8).toString() === '%PDF-1.4' && paper.bytes.includes('/Subtype /Image') && paper.bytes.includes('/Type /Outlines'), `${paper.name} ${paper.bytes.length}`);
+  if (shots) writeFileSync(`${shots}/plan.pdf`, paper.bytes);
   // a link to a heading of the document leads there: the preview leaves the end
   await page.mouse.click(549, 747);
   await page.waitForTimeout(600);

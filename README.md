@@ -16,6 +16,7 @@ preview on the latest layers).
 - **To the AI and back**: copy or download the review as instructions with the marked text (`Ctrl+Shift+C`), the instructions alone, the marked text, the Markdown or a review file (JSON).
   Paste the answer (`Ctrl+Shift+V`): a verdict per comment, the changes nobody asked for, and the choice to apply only what was asked. One undo takes a revision back.
 - **Documents**: kept in the browser and saved by themselves; open `.md` files, review files, Word documents and PDFs. A DOCX comes in as Markdown (headings, emphasis, links, lists, tables, code, quotes, footnotes) and its comments stay comments on the same passages, with their replies and what was marked done. A PDF is read back into paragraphs, headings, lists and code from where its glyphs stand; highlights, notes, strike-outs and carets become comments that ask for a change, a removal or an addition. Both readers are `FSharp.Wasm.Documents`, with no .NET library and no JavaScript in them.
+- **Out again**: `Ctrl+Shift+E` downloads the plan as a PDF (the layout of the preview, on A4, with page numbers, bookmarks and pictures). "Download as Word" puts the revised text back into the Word file it came from as tracked changes, word by word, and leaves the rest of that file as it was; a plan that did not come from Word becomes a new `.docx`.
 - **Two tabs, one document**: they stay in step while you type, over the Ghost protocol (`FSharp.Wasm.Server.Graph`: the patches of the data layer as GGBP) on a `BroadcastChannel`. Undo takes back your own steps only.
 
 `Ctrl+K` lists every command, `F1` every key.
@@ -61,7 +62,7 @@ npm install && node tests/e2e/editor.mjs # the WasmGC module in Chromium (after 
 
 - Text arrives as key presses: input methods (CJK), the emoji picker, dead keys on some systems and the keyboards of phones do not reach the canvas.
 - Documents live in `localStorage` of the browser (a few megabytes per origin).
-- An imported document loses what Markdown cannot say (colours, fonts, layout) and the pictures themselves, and there is no export back to DOCX or PDF.
+- An imported document loses what Markdown cannot say (colours, fonts, layout) and the pictures themselves. A download as Word keeps them in the file it came from; a row added to a table arrives there as paragraphs after it, and a change of emphasis alone is not tracked.
 - A PDF says where glyphs stand, not what they are: tables come out as lines, unusual layouts may need a tidy-up, scanned pages (no text) and encrypted files are not read.
 - Sharing is between the tabs of one browser; there is no server yet that carries it to another machine (`Replica` needs only a channel for bytes).
 - At 64 pages (2000 lines) a key takes 21 to 23 ms to the next frame in the median (29 ms for Enter), against 17 ms at a page: every change still parses the whole text, though only the blocks that read differently are set again (measured 2026-12-24 in headless Chromium, while a test suite was also running).

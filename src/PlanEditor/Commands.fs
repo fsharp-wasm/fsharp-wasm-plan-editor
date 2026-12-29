@@ -29,8 +29,10 @@ module EditorCommands =
 
     let all : Command<Model, Msg> list =
         [ command "doc.new" "Document" "New document" [] NewDocument |> icon Lucide.filePlus
-          command "doc.open" "Document" "Open a Markdown or review file…" [ "Ctrl+O" ] ImportFile |> icon Lucide.folderOpen
+          command "doc.open" "Document" "Open a Markdown, Word or PDF file…" [ "Ctrl+O" ] ImportFile |> icon Lucide.folderOpen
           command "doc.save" "Document" "Download the Markdown" [ "Ctrl+S" ] DownloadDocument |> icon Lucide.save
+          command "doc.pdf" "Document" "Download as PDF" [ "Ctrl+Shift+E" ] DownloadPdf |> icon Lucide.filePlus
+          command "doc.word" "Document" "Download as Word" [] DownloadWord |> icon Lucide.fileSignature
           command "doc.rename" "Document" "Rename the document" [] (Comments(Compose Title)) |> icon Lucide.pencil
           command "doc.list" "Document" "All documents" [] (Set(fun m -> { m with Area = Documents })) |> icon Lucide.folder
 

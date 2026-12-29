@@ -28,7 +28,7 @@ let private effects () : Effects =
     { // `localStorage` answers before the call returns, so that what is saved while the page is left is saved
       Store = Store.prefixed "fsharp-wasm.plan-editor/" Browser.Stores.local
       Now = fun () -> int64 (Browser.Timing.now ())
-      Download = Browser.Files.download
+      Download = Browser.Files.downloadBytes
       Pick = Browser.Files.pickBytes
       Copy = fun t -> Browser.Clipboard.writeText t ignore ignore
       Read = fun k -> Browser.Clipboard.readText k (fun _ -> k "")

@@ -86,8 +86,12 @@ type Msg =
     | ImportFile
     | Imported of name: string * text: string
     /// a Word or PDF document that was chosen, as it was read
-    | ImportedDocument of name: string * result: Result<Document, string>
+    | ImportedDocument of name: string * content: byte[] * result: Result<Document, string>
     | DownloadDocument
+    /// the plan as paper: set by the layout of the preview, its headings as bookmarks
+    | DownloadPdf
+    /// the plan as Word: into the file it came from as tracked changes, or a new one
+    | DownloadWord
     // to the model of language and back
     | CopyOutput of Output
     | SaveOutput of Output

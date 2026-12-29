@@ -11,6 +11,7 @@ open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
 open FSharp.Wasm.Store
 open FSharp.Wasm.Documents
+open FSharp.Wasm.Data
 open FSharp.Wasm.Info
 
 /// What the editor asks of its host.
@@ -19,8 +20,8 @@ type Effects =
       Store: Store
       /// Milliseconds since 1970.
       Now: unit -> int64
-      /// Gives the person a file: its name, its type and its text.
-      Download: string -> string -> string -> unit
+      /// Gives the person a file: its name, its type and its bytes.
+      Download: string -> string -> byte[] -> unit
       /// Asks for a file of these endings: its name and its text reach the callback, later; never when the dialog is cancelled.
       /// Ask for a file (name, content), the accepted endings first.
       Pick: string -> (string -> byte[] -> unit) -> unit
@@ -90,6 +91,17 @@ type App(text: ITextEngine, effects: Effects) =
     do documents.Start()
 
     let review () = documents.Document
+
+    /// The document as it goes to paper or to Word: its title, and the elements of its text.
+    let paper () =
+        let name, _, content = Outputs.render Markdown (review ()).Snapshot
+        (if name.EndsWith ".md" then name.Substring(0, name.Length - 3) else name), MarkdownElement.read content
+
+    let reviser () =
+        let seconds = effects.Now () / 1000L
+        let pad (v: int64) = (if v < 10L then "0" else "") + string v
+        { Author = "Plan editor"
+          Date = Dates.iso (int (seconds / 86400L)) + "T" + pad (seconds / 3600L % 24L) + ":" + pad (seconds / 60L % 60L) + ":" + pad (seconds % 60L) + "Z" }
 
     let field () : Field voption =
         match model.Ui.Focus with
@@ -192,6 +204,9 @@ type App(text: ITextEngine, effects: Effects) =
 
     let importEndings = ".md,.markdown,.txt,.json"
 
+    /// Where the Word file a document came from is kept.
+    let wordKey (name: string) = "word/" + name
+
     /// Documents of others, read as Markdown with what was written beside them.
     let documentReaders = [ ".docx", Docx.read; ".pdf", Pdf.read ]
 
@@ -286,16 +301,21 @@ type App(text: ITextEngine, effects: Effects) =
             let endings = String.concat "," (importEndings :: List.map fst documentReaders)
             effects.Pick endings (fun name content ->
                 match readerOf name with
-                | Some read -> this.Dispatch(ImportedDocument(name, read content))
+                | Some read -> this.Dispatch(ImportedDocument(name, content, read content))
                 | None -> this.Dispatch(Imported(name, textOf content)))
         | Imported(name, content) ->
             PlanDocuments.add documents (titleOf name) content
             model <- { model with Area = Write; Ui = focus "source" }
             notify ("Opened " + name)
-        | ImportedDocument(name, result) ->
+        | ImportedDocument(name, content, result) ->
             match result with
             | Ok document ->
                 PlanDocuments.import documents (titleOf name) document
+                // a Word file is kept, so that the revision can go back into it
+                if name.ToLowerInvariant().EndsWith ".docx" then
+                    effects.Store.Save (wordKey (review ()).Name) (Base64.encode content) (function
+                        | Ok() -> ()
+                        | Error e -> notify ("The Word file is not kept: " + e))
                 model <- { model with Area = Write; Ui = focus "source" }
                 notify (
                     match document.Remarks.Length with
@@ -304,13 +324,28 @@ type App(text: ITextEngine, effects: Effects) =
                     | n -> "Imported " + name + " with " + string n + " comments")
             | Error e -> notify (name + " could not be read: " + e)
         | DownloadDocument -> this.Dispatch(SaveOutput Markdown)
+        | DownloadPdf ->
+            let title, document = paper ()
+            effects.Download (title + ".pdf") "application/pdf" (PdfWrite.render title (Flow.Setting.numbered Flow.Setting.a4) PdfWrite.inlined document)
+            notify ("Downloaded " + title + ".pdf")
+        | DownloadWord ->
+            let title, document = paper ()
+            let file = title + ".docx"
+            let give (bytes: byte[]) (how: string) =
+                effects.Download file "application/vnd.openxmlformats-officedocument.wordprocessingml.document" bytes
+                notify ("Downloaded " + file + how)
+            effects.Store.Load (wordKey (review ()).Name) (fun kept ->
+                let original = match kept with Ok(Some text) -> Base64.decode text | _ -> None
+                match original |> Option.map (fun o -> DocxWrite.revise (reviser ()) o document) with
+                | Some(Ok bytes) -> give bytes " with the changes tracked"
+                | _ -> give (DocxWrite.write title PdfWrite.inlined document) "")
         | CopyOutput output ->
             let _, _, content = Outputs.render output (review ()).Snapshot
             effects.Copy content
             notify (Outputs.title output + " copied")
         | SaveOutput output ->
             let name, mime, content = Outputs.render output (review ()).Snapshot
-            effects.Download name mime content
+            effects.Download name mime (System.Text.Encoding.UTF8.GetBytes content)
             notify ("Downloaded " + name)
         | PasteAnswer -> effects.Read(fun t -> this.Dispatch(AnswerText t))
         | AnswerFile -> effects.Pick importEndings (fun _ content -> this.Dispatch(AnswerText(textOf content)))

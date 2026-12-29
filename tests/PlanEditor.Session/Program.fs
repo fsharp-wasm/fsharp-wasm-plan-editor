@@ -40,7 +40,7 @@ let main argv =
     let picked () = chosenBytes |> Option.defaultWith (fun () -> System.Text.Encoding.UTF8.GetBytes(snd chosen))
     let effects =
         { memory with
-            Download = fun name _ content -> downloaded <- (name, content) :: downloaded
+            Download = fun name _ content -> downloaded <- (name, System.Text.Encoding.UTF8.GetString content) :: downloaded
             Pick = fun _ k -> k (fst chosen) (picked ())
             Copy = fun t -> clipboard <- t
             Read = fun k -> k clipboard }
@@ -186,6 +186,9 @@ let main argv =
         |> Array.map (fun l -> l.Replace("in March", "on 3 March, announced by the maintainer,").Replace("# Release plan", "# The great release plan"))
     clipboard <-
         "Done.\n<document>\n" + String.Join("\n", revised) + "\n</document>\n<answers>\nC1: dated\nC2: removed\nC3: it is short\n</answers>\n"
+    chord "Ctrl+Shift+E"
+    check "the plan is downloaded as a PDF with its heading as a bookmark"
+        (downloaded |> List.exists (fun (n, c) -> n = "Plan.pdf" && c.StartsWith "%PDF-1.4" && c.Contains "/Type /Outlines"))
     chord "Ctrl+Shift+V"
     check "the answer waits for the person" ((m ()).Answer |> Option.exists (fun r -> not r.Unrequested.IsEmpty))
     shot "plan-7-answer"
@@ -237,6 +240,12 @@ let main argv =
     check "with its comments, signed because two people wrote" (imported.Comments |> List.map (fun c -> c.Body) = [ "Ann: Name the date."; "Bob: One day is enough." ])
     check "each on the passage it was on" (imported.Comments |> List.map (fun c -> c.Quote) = [ "next month"; "two days" ])
     shot "plan-12-word"
+    app.Dispatch(DownloadWord)
+    check "unchanged, it goes back out as the very file it was" (downloaded |> List.exists (fun (n, c) -> n = "review.docx" && c = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes fixture)))
+    key "End"
+    typed " plan"
+    app.Dispatch(DownloadWord)
+    check "changed, the change is tracked in the file it came from" (downloaded |> List.head |> fun (n, c) -> n = "review.docx" && c.Contains "<w:ins " && c.Contains "w:author=\"Plan editor\"")
     chosen <- "broken.docx", ""
     chosenBytes <- Some [| 1uy; 2uy; 3uy |]
     chord "Ctrl+O"
