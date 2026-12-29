@@ -39,18 +39,20 @@ type Model =
       Collapsed: bool
       Drawer: bool
       Toast: string voption
+      /// the addresses of elsewhere the person let pictures be fetched from, for as long as the page is open
+      Allowed: Set<string>
       Ui: UiState }
 
 module Model =
 
     let start (lines: string[]) : Model =
         { Area = Write; Mode = Both; Text = Editing.start lines; PreviewScroll = 0.0f; Split = 0.5f; Side = 0.68f; Panel = Panel.start; Palette = None; Help = false
-          Output = Bundle; OutputScroll = 0.0f; Answer = None; Picked = ""; Collapsed = true; Drawer = false; Toast = ValueNone; Ui = UiState.empty }
+          Output = Bundle; OutputScroll = 0.0f; Answer = None; Picked = ""; Collapsed = true; Drawer = false; Toast = ValueNone; Allowed = Set.empty; Ui = UiState.empty }
 
     /// Another document: what was about the last one is gone, how the person likes the screen stays.
     let opened (lines: string[]) (m: Model) : Model =
         { start lines with
-            Mode = m.Mode; Split = m.Split; Side = m.Side; Panel = Panel.opened m.Panel; Collapsed = m.Collapsed; Area = m.Area; Ui = m.Ui; Toast = m.Toast; Picked = m.Picked }
+            Mode = m.Mode; Split = m.Split; Side = m.Side; Panel = Panel.opened m.Panel; Collapsed = m.Collapsed; Area = m.Area; Ui = m.Ui; Toast = m.Toast; Picked = m.Picked; Allowed = m.Allowed }
 
 type Msg =
     | UiMsg of UiMsg
@@ -65,6 +67,9 @@ type Msg =
     | PickRange of Pos * Pos
     | ScrollSource of float32
     | ToggleTask of line: int
+    /// a link to a part of the document: `#name`
+    | Follow of link: string
+    | LoadPictures
     | InsertText of string
     | Undo
     | Redo

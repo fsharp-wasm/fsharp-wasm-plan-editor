@@ -61,16 +61,26 @@ module View =
 
     let private preview (s: Screen) (dim: Vec2) : Scene =
         let ui = s.Ui
-        s.Caches.PreviewHeight <- dim.Y
         let lines = s.Model.Text.Buffer.Lines
+        let document = s.Caches.Elements.Get lines
+        // pictures from elsewhere wait to be asked for, and the bar says so
+        let waiting = (PlanPictures.waiting s.Model.Allowed document).Length
+        let bar = if waiting > 0 then ui.Theme.ControlHeight + 12.0f else 0.0f
+        s.Caches.PreviewHeight <- dim.Y - bar
         Group [ rectangle { bounds 0.0f 0.0f dim.X dim.Y; fill ui.Theme.Surface }
-                DocumentView.view ui "preview" "Preview"
-                    { DocumentView.make s.Caches.Preview (s.Caches.Elements.Get lines) lines with
-                        Width = dim.X; Height = dim.Y; Scroll = s.Model.PreviewScroll; Marks = marks s; Selection = Buffer.range s.Model.Text.Buffer
+                Scene.translate 0.0f bar (
+                  DocumentView.view ui "preview" "Preview"
+                    { DocumentView.make s.Caches.Preview document lines with
+                        Width = dim.X; Height = dim.Y - bar; Scroll = s.Model.PreviewScroll; Marks = marks s; Selection = Buffer.range s.Model.Text.Buffer
                         OnScroll = fun v -> Screen.set s (fun m -> { m with PreviewScroll = v })
                         OnPlace = fun p extend -> Screen.send s (Place(p, extend, true))
                         OnMark = mark s
-                        OnTask = fun line -> Screen.send s (ToggleTask line) } ]
+                        OnTask = fun line -> Screen.send s (ToggleTask line)
+                        OnLink = fun link -> Screen.send s (Follow link) })
+                if waiting > 0 then
+                    let text = "Load " + (if waiting = 1 then "1 picture" else string waiting + " pictures") + " from elsewhere"
+                    Scene.translate 8.0f 6.0f (
+                        Button.view ui "preview/pictures" { Button.make text (fun () -> Screen.send s LoadPictures) with Variant = Button.Secondary }) ]
 
     let private editors (s: Screen) (dim: Vec2) : Scene =
         // two panes need room for two: a narrow place shows the source

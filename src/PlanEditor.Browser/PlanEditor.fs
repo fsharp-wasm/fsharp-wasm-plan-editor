@@ -32,6 +32,7 @@ let private effects () : Effects =
       Pick = Browser.Files.pickBytes
       Copy = fun t -> Browser.Clipboard.writeText t ignore ignore
       Read = fun k -> Browser.Clipboard.readText k (fun _ -> k "")
+      Pictures = CanvasPictures()
       Join = tabs }
 
 /// All mutable state of the page, in one object.

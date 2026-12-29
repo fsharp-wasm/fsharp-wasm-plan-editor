@@ -11,6 +11,7 @@ open FSharp.Wasm.Edit
 open FSharp.Wasm.Review
 open FSharp.Wasm.Store
 open FSharp.Wasm.Documents
+open FSharp.Wasm.Info
 
 /// What the editor asks of its host.
 type Effects =
@@ -26,6 +27,8 @@ type Effects =
       Copy: string -> unit
       /// The text of the clipboard, "" when it cannot be read.
       Read: (string -> unit) -> unit
+      /// The pictures the host can show.
+      Pictures: IPictures
       /// The way to the other places (tabs) that have the document of a name open: what they post reaches the callback.
       Join: string -> (byte[] -> unit) -> Link }
 
@@ -42,6 +45,7 @@ module Effects =
           Pick = fun _ _ -> ()
           Copy = fun t -> clipboard <- t
           Read = fun k -> k clipboard
+          Pictures = NoPictures.instance
           Join = fun _ _ -> { Post = ignore; Close = ignore } }
 
 /// The editor a key or a typed text goes to.
@@ -50,8 +54,8 @@ type private Field =
     | Box
 
 type App(text: ITextEngine, effects: Effects) =
-    let caches = Caches text
     let mutable model = Model.start [| "" |]
+    let caches = Caches(text, PlanPictures.guarded effects.Pictures (fun () -> model.Allowed))
     let mutable version = 0
     let toasts = Toast.Timer 2600.0f
 
@@ -239,6 +243,15 @@ type App(text: ITextEngine, effects: Effects) =
                 else model.PreviewScroll
             model <- { model with Text = { model.Text with Scroll = scroll }; PreviewScroll = follow }
         | ToggleTask line -> toggleTask line
+        | LoadPictures ->
+            let waiting = PlanPictures.waiting model.Allowed (caches.Elements.Get model.Text.Buffer.Lines)
+            model <- { model with Allowed = Set.union model.Allowed (Set.ofList waiting) }
+        | Follow link ->
+            match Names.find link (caches.Elements.Get model.Text.Buffer.Lines) with
+            | Some { Origin = ValueSome o } ->
+                this.Dispatch(Place({ Line = o.Line; Col = 0 }, false, true))
+                model <- { model with PreviewScroll = max 0.0f (caches.Preview.YOf o.Line - 12.0f) }
+            | _ -> notify ("Nothing here is named " + link)
         | InsertText t ->
             match field () with
             | ValueSome f -> change (ValueSome "paste") f (Buffer.replace t)

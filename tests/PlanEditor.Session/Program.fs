@@ -321,5 +321,23 @@ let main argv =
     check "another document is not touched" (right.Review.Lines = elsewhere && third.Review.Lines = left.Review.Lines)
     check "and both documents stay listed" (left.Documents.Length <= right.Documents.Length && right.Documents.Length = 2)
 
+    // ── pictures and links: what is local is shown, what is elsewhere is asked for first; a link to a heading goes there ──
+    check "a data picture and one beside the editor are local, others are not"
+        ([ "data:image/png;base64,AA=="; "img/a.png"; "./a.png" ] |> List.forall PlanPictures.isLocal
+         && [ "https://x.org/a.png"; "//x.org/a.png"; "/\\x.org/a.png"; "\\\\x.org\\a.png"; " //x.org/a"; "javascript:alert(1)"; "data:text/html,x" ] |> List.exists PlanPictures.isLocal |> not)
+    let pictured = App(TextEngine.approximate, Effects.memory ())
+    let lines = Array.append [| "See [the end](#the-end) ![far](https://x.org/a.png)"; "" |] (Array.append (Array.create 60 "filler\n") [| ""; "## The end" |])
+    pictured.Dispatch(InsertText "")
+    pictured.Dispatch(Set(fun m -> { m with Ui = { m.Ui with Focus = Some "source" } }))
+    pictured.Dispatch(Chord "Ctrl+A")
+    pictured.Dispatch(InsertText(String.concat "\n" lines))
+    pictured.Build(0.0f, Vec2.create 1400.0f 800.0f) |> ignore
+    let allowed () = pictured.Model.Allowed
+    check "a picture from elsewhere waits" (allowed().IsEmpty && (EditorCommands.find "view.pictures").Enabled pictured.Model)
+    pictured.Dispatch(Follow "#the-end")
+    check "a link to a heading goes there" (pictured.Model.Text.Buffer.Lines.[pictured.Model.Text.Buffer.Caret.Line] = "## The end" && pictured.Model.PreviewScroll > 100.0f)
+    pictured.Dispatch LoadPictures
+    check "asked for, it is allowed" (allowed().Contains "https://x.org/a.png" && not ((EditorCommands.find "view.pictures").Enabled pictured.Model))
+
     printfn "%s; screenshots in %s" (if failures = 0 then "all checks passed" else sprintf "%d checks FAILED" failures) out
     if failures = 0 then 0 else 1

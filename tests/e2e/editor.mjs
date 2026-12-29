@@ -172,10 +172,50 @@ try {
   check('a PDF is imported with its text and its annotations', state.raw.includes('- write the guide') && state.raw.includes('Bob: Remove this.'), state.raw.slice(0, 600));
   if (shots) await page.screenshot({ path: `${shots}/9d-pdf.png` });
 
-  // a window of a phone
+  // a picture the document carries with it is drawn; one from elsewhere is not fetched unasked
+  const fetched = [];
+  page.on('request', (r) => { if (r.url().includes('example.invalid')) fetched.push(r.url()); });
+  // pixels of the picture's colour on the canvas
+  const magenta = () => page.evaluate(() => {
+    const c = document.getElementById('gfx'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 0 && d[i + 2] === 255) n++;
+    return n;
+  });
+  const data = await page.evaluate(() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 240, height: 120 });
+    Object.assign(c.getContext('2d'), { fillStyle: '#f0f' }).fillRect(0, 0, 240, 120);
+    return c.toDataURL();
+  });
+  const paste = async (text) => { await page.evaluate((t) => navigator.clipboard.writeText(t), text); await press('Control+v'); await page.waitForTimeout(400); };
+  await page.mouse.click(300, 400);
+  await press('Control+End');
+  await paste(`\n\n## Jump target\n\n${'A line of filler.\n\n'.repeat(30)}![a chart](${data})\n\n![a logo](https://example.invalid/logo.png)\n\n[back to the target](#jump-target)`);
+  await quiet();
+  await page.mouse.move(680, 450);
+  await page.mouse.wheel(0, 6000);
+  await page.waitForTimeout(600);
+  check('a picture in the document is drawn', await magenta() > 1000, String(await magenta()));
+  check('a picture from elsewhere is not fetched unasked', fetched.length === 0, fetched.join(' '));
+  await picture('9e-picture');
+  // a link to a heading of the document leads there: the preview leaves the end
+  await page.mouse.click(549, 747);
+  await page.waitForTimeout(600);
+  check('a link to a heading scrolls to it', await magenta() === 0, String(await magenta()));
+  await picture('9f-followed');
+  await page.mouse.move(680, 450);
+  await page.mouse.wheel(0, 6000);
+  await page.waitForTimeout(400);
+
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(400);
   await picture('10-phone');
+  await page.mouse.click(168, 74);   // the preview alone
+  await page.mouse.move(195, 450);
+  await page.mouse.wheel(0, 8000);
+  await page.waitForTimeout(600);
+  check('on a phone the picture fits the preview', await magenta() > 1000, String(await magenta()));
+  await picture('11-phone-preview');
 
   // the server is gone: the page, the module and the documents are still there
   check('a service worker holds the site', await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))])));

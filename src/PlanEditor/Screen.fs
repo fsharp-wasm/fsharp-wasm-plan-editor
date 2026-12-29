@@ -10,12 +10,12 @@ open FSharp.Wasm.Review
 open FSharp.Wasm.Store
 
 /// The layouts that are kept from frame to frame, and the sizes the editors were last drawn with (what a key needs to keep the caret in sight).
-type Caches(text: ITextEngine) =
+type Caches(text: ITextEngine, pictures: IPictures) =
     let panel = PanelCaches text
     let elements = MarkdownElement.Reader()
     member val Source = TextFlow text
     member val Output = TextFlow text
-    member val Preview = DocumentPage text
+    member val Preview = DocumentPage(text, pictures)
     member _.Panel = panel
     /// the elements of the preview, for the lines of the source
     member val Elements = Latest<string[], Element>(fun lines -> elements.Read(lines, panel.Parsed.Get lines))

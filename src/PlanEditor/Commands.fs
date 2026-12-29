@@ -6,6 +6,7 @@ open FSharp.Gui.Review
 open FSharp.Graphics.Icons
 open FSharp.Wasm.Edit
 open FSharp.Wasm.Icons
+open FSharp.Wasm.Info
 open FSharp.Wasm.Review
 
 module EditorCommands =
@@ -60,6 +61,12 @@ module EditorCommands =
           command "ai.export" "AI" "Export the review…" [ "Ctrl+E" ] (Set(fun m -> { m with Area = Export })) |> icon Lucide.download
           command "ai.apply" "AI" "Paste the AI's answer" [ "Ctrl+Shift+V" ] PasteAnswer |> icon Lucide.clipboardPaste
           command "ai.file" "AI" "Apply the AI's answer from a file…" [] AnswerFile
+
+          command "view.pictures" "View" "Load pictures from elsewhere" [] LoadPictures
+          |> Commands.whenEnabled (fun (m: Model) ->
+              m.Text.Buffer.Lines |> Array.exists (fun l -> l.Contains "![")
+              && not (PlanPictures.waiting m.Allowed (MarkdownElement.read (String.concat "\n" m.Text.Buffer.Lines))).IsEmpty)
+          |> icon Lucide.eye
 
           command "app.palette" "Help" "All commands…" [ "Ctrl+K" ] (Set(fun m -> { m with Palette = Some Palette.start; Ui = { m.Ui with Focus = Some Palette.id } }))
           |> icon Lucide.command
