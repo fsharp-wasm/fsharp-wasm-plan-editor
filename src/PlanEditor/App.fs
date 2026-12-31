@@ -328,6 +328,10 @@ type App(text: ITextEngine, effects: Effects) =
             let title, document = paper ()
             effects.Download (title + ".pdf") "application/pdf" (PdfWrite.render title (Flow.Setting.numbered Flow.Setting.a4) PdfWrite.inlined document)
             notify ("Downloaded " + title + ".pdf")
+        | DownloadWeb ->
+            let title, document = paper ()
+            effects.Download (title + ".html") "text/html" (System.Text.Encoding.UTF8.GetBytes(HtmlWrite.page title document))
+            notify ("Downloaded " + title + ".html")
         | DownloadWord ->
             let title, document = paper ()
             let file = title + ".docx"

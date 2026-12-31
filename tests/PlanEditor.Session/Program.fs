@@ -242,6 +242,8 @@ let main argv =
     shot "plan-12-word"
     app.Dispatch(DownloadWord)
     check "unchanged, it goes back out as the very file it was" (downloaded |> List.exists (fun (n, c) -> n = "review.docx" && c = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes fixture)))
+    app.Dispatch(DownloadWeb)
+    check "the plan as a web page of its own" (downloaded |> List.head |> fun (n, c) -> n = "review.html" && c.StartsWith "<!doctype html>" && c.Contains "<h1 id=\"rollout\">Rollout</h1>")
     key "End"
     typed " plan"
     app.Dispatch(DownloadWord)

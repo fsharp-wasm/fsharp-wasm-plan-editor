@@ -33,6 +33,7 @@ module EditorCommands =
           command "doc.save" "Document" "Download the Markdown" [ "Ctrl+S" ] DownloadDocument |> icon Lucide.save
           command "doc.pdf" "Document" "Download as PDF" [ "Ctrl+Shift+E" ] DownloadPdf |> icon Lucide.filePlus
           command "doc.word" "Document" "Download as Word" [] DownloadWord |> icon Lucide.fileSignature
+          command "doc.web" "Document" "Download as web page" [] DownloadWeb |> icon Lucide.code
           command "doc.rename" "Document" "Rename the document" [] (Comments(Compose Title)) |> icon Lucide.pencil
           command "doc.list" "Document" "All documents" [] (Set(fun m -> { m with Area = Documents })) |> icon Lucide.folder
 

@@ -251,6 +251,33 @@ try {
   check('on a phone the picture fits the preview', await magenta() > 1000, String(await magenta()));
   await picture('11-phone-preview');
 
+  // columns and boxes: drawn in the preview, and kept in the web page
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await press('Control+0');
+  await page.mouse.click(300, 400);
+  await press('Control+End');
+  await paste('\n\n## Who\n\n::: columns\n::: box round fill=#eef2ff\n**Teacher** enters marks.\n:::\n::: box ellipse fill=#dafbe1\nCollect\n:::\n::: box diamond stroke=#d29922 width=1\nCheck?\n:::\n:::');
+  await quiet();
+  await page.mouse.move(680, 450);
+  await page.mouse.wheel(0, 8000);
+  await page.waitForTimeout(600);
+  await picture('12-columns');
+  await press('Control+2');   // the preview alone is wide enough for them to stand side by side
+  await page.mouse.move(400, 450);
+  await page.mouse.wheel(0, 8000);
+  await page.waitForTimeout(600);
+  await picture('13-columns-wide');
+  const web = await downloaded(async () => {
+    await press('Control+k');
+    await page.waitForTimeout(200);
+    await page.keyboard.type('Download as web page');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Enter');
+  });
+  check('the plan goes out as a web page, its columns and shapes in it',
+    web.name.endsWith('.html') && ['<div class="columns">', '<ellipse ', '<polygon ', 'background:#eef2ff'].every((part) => web.bytes.includes(part)), `${web.name} ${web.bytes.length}`);
+  if (shots) writeFileSync(`${shots}/plan.html`, web.bytes);
+
   // the server is gone: the page, the module and the documents are still there
   check('a service worker holds the site', await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))])));
   server.closeAllConnections();

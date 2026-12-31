@@ -92,6 +92,8 @@ type Msg =
     | DownloadPdf
     /// the plan as Word: into the file it came from as tracked changes, or a new one
     | DownloadWord
+    /// the plan as one web page: nothing to install to read it
+    | DownloadWeb
     // to the model of language and back
     | CopyOutput of Output
     | SaveOutput of Output
