@@ -326,7 +326,8 @@ type App(text: ITextEngine, effects: Effects) =
         | DownloadDocument -> this.Dispatch(SaveOutput Markdown)
         | DownloadPdf ->
             let title, document = paper ()
-            effects.Download (title + ".pdf") "application/pdf" (PdfWrite.render title (Flow.Setting.numbered Flow.Setting.a4) PdfWrite.inlined document)
+            let pdf = PdfWrite.renderArranged DocumentDiagram.arrange (fun _ _ _ -> ValueNone) title (Flow.Setting.numbered Flow.Setting.a4) PdfWrite.inlined document
+            effects.Download (title + ".pdf") "application/pdf" pdf
             notify ("Downloaded " + title + ".pdf")
         | DownloadWeb ->
             let title, document = paper ()

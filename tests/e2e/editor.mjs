@@ -278,6 +278,22 @@ try {
     web.name.endsWith('.html') && ['<div class="columns">', '<ellipse ', '<polygon ', 'background:#eef2ff'].every((part) => web.bytes.includes(part)), `${web.name} ${web.bytes.length}`);
   if (shots) writeFileSync(`${shots}/plan.html`, web.bytes);
 
+  // a diagram: boxes arranged by their links, in the preview and on paper
+  await press('Control+0');
+  await page.mouse.click(300, 400);
+  await press('Control+End');
+  await paste('\n\n## Flow\n\n::: diagram\n::: box round name=draft fill=#eef2ff\nDraft the plan\n:::\n::: box diamond name=check\nComments?\n:::\n::: box round name=ai\nThe AI edits\n:::\n::: box round name=done fill=#dafbe1\nDone\n:::\n\ndraft -> check\ncheck -> ai: yes\nai -> check\ncheck -> done: no\n:::\n');
+  await quiet();
+  await press('Control+2');
+  await page.mouse.move(400, 450);
+  await page.mouse.wheel(0, 8000);
+  await page.waitForTimeout(600);
+  await picture('14-diagram');
+  const diagram = await downloaded(() => press('Control+Shift+E'));
+  // a filled triangle is the head of a link
+  check('the PDF has the diagram with its links', diagram.bytes.includes('(Comments?)') && diagram.bytes.includes('(yes)') && !diagram.bytes.includes('(Draft the plan \u2192'), `${diagram.bytes.length}`);
+  if (shots) writeFileSync(`${shots}/diagram.pdf`, diagram.bytes);
+
   // the server is gone: the page, the module and the documents are still there
   check('a service worker holds the site', await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))])));
   server.closeAllConnections();
