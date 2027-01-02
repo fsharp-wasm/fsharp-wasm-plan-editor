@@ -56,8 +56,11 @@ type private Field =
 
 type App(text: ITextEngine, effects: Effects) =
     let mutable model = Model.start [| "" |]
-    let caches = Caches(text, PlanPictures.guarded effects.Pictures (fun () -> model.Allowed))
     let mutable version = 0
+    // the list of documents is the workspace's, which is made below
+    let mutable listed : unit -> ProjectMeta list = fun () -> []
+    let library = PlanLibrary(effects.Store, (fun () -> listed ()), fun () -> version <- version + 1)
+    let caches = Caches(text, PlanPictures.guarded effects.Pictures (fun () -> model.Allowed), library)
     let toasts = Toast.Timer 2600.0f
 
     let notify (t: string) =
@@ -83,19 +86,23 @@ type App(text: ITextEngine, effects: Effects) =
         Workspace<Review>(
             PlanDocuments.kind effects.Now, effects.Store, effects.Now, effects.Join,
             (fun (review: Review) ->
+                library.Forget()
                 model <- Model.opened review.Lines model
                 version <- version + 1),
             remoted,
             notify)
 
-    do documents.Start()
+    do
+        listed <- fun () -> documents.Documents
+        documents.Start()
 
     let review () = documents.Document
 
-    /// The document as it goes to paper or to Word: its title, and the elements of its text.
-    let paper () =
+    /// The document as it goes to paper or to Word: gives `write` its title and the elements of its text, with what it embeds.
+    let paper (write: string -> Element -> unit) =
         let name, _, content = Outputs.render Markdown (review ()).Snapshot
-        (if name.EndsWith ".md" then name.Substring(0, name.Length - 3) else name), MarkdownElement.read content
+        let title = if name.EndsWith ".md" then name.Substring(0, name.Length - 3) else name
+        library.Whole((review ()).Name, MarkdownElement.read content, write title)
 
     let reviser () =
         let seconds = effects.Now () / 1000L
@@ -259,7 +266,7 @@ type App(text: ITextEngine, effects: Effects) =
             model <- { model with Text = { model.Text with Scroll = scroll }; PreviewScroll = follow }
         | ToggleTask line -> toggleTask line
         | LoadPictures ->
-            let waiting = PlanPictures.waiting model.Allowed (caches.Elements.Get model.Text.Buffer.Lines)
+            let waiting = PlanPictures.waiting model.Allowed (caches.Shown((review ()).Name, model.Text.Buffer.Lines))
             model <- { model with Allowed = Set.union model.Allowed (Set.ofList waiting) }
         | Follow link ->
             match Names.find link (caches.Elements.Get model.Text.Buffer.Lines) with
@@ -325,16 +332,16 @@ type App(text: ITextEngine, effects: Effects) =
             | Error e -> notify (name + " could not be read: " + e)
         | DownloadDocument -> this.Dispatch(SaveOutput Markdown)
         | DownloadPdf ->
-            let title, document = paper ()
+          paper (fun title document ->
             let pdf = PdfWrite.renderArranged DocumentDiagram.arrange (fun _ _ _ -> ValueNone) title (Flow.Setting.numbered Flow.Setting.a4) PdfWrite.inlined document
             effects.Download (title + ".pdf") "application/pdf" pdf
-            notify ("Downloaded " + title + ".pdf")
+            notify ("Downloaded " + title + ".pdf"))
         | DownloadWeb ->
-            let title, document = paper ()
+          paper (fun title document ->
             effects.Download (title + ".html") "text/html" (System.Text.Encoding.UTF8.GetBytes(HtmlWrite.page title document))
-            notify ("Downloaded " + title + ".html")
+            notify ("Downloaded " + title + ".html"))
         | DownloadWord ->
-            let title, document = paper ()
+          paper (fun title document ->
             let file = title + ".docx"
             let give (bytes: byte[]) (how: string) =
                 effects.Download file "application/vnd.openxmlformats-officedocument.wordprocessingml.document" bytes
@@ -343,7 +350,7 @@ type App(text: ITextEngine, effects: Effects) =
                 let original = match kept with Ok(Some text) -> Base64.decode text | _ -> None
                 match original |> Option.map (fun o -> DocxWrite.revise (reviser ()) o document) with
                 | Some(Ok bytes) -> give bytes " with the changes tracked"
-                | _ -> give (DocxWrite.write title PdfWrite.inlined document) "")
+                | _ -> give (DocxWrite.write title PdfWrite.inlined document) ""))
         | CopyOutput output ->
             let _, _, content = Outputs.render output (review ()).Snapshot
             effects.Copy content

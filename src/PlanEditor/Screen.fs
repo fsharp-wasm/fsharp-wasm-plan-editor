@@ -10,15 +10,19 @@ open FSharp.Wasm.Review
 open FSharp.Wasm.Store
 
 /// The layouts that are kept from frame to frame, and the sizes the editors were last drawn with (what a key needs to keep the caret in sight).
-type Caches(text: ITextEngine, pictures: IPictures) =
+type Caches(text: ITextEngine, pictures: IPictures, library: PlanLibrary) =
     let panel = PanelCaches text
-    let elements = MarkdownElement.Reader()
+    let reader = MarkdownElement.Reader()
+    let elements = Latest<string[], Element>(fun lines -> reader.Read(lines, panel.Parsed.Get lines))
+    let shown = Latest<struct (string[] * string * int), Element>(fun (struct (lines, key, _)) -> library.Shown(key, elements.Get lines))
     member val Source = TextFlow text
     member val Output = TextFlow text
     member val Preview = DocumentPage(text, pictures)
     member _.Panel = panel
-    /// the elements of the preview, for the lines of the source
-    member val Elements = Latest<string[], Element>(fun lines -> elements.Read(lines, panel.Parsed.Get lines))
+    /// the elements of the source, as written
+    member _.Elements = elements
+    /// what the preview shows of the plan of a name: its elements, with what they embed
+    member _.Shown(key: string, lines: string[]) : Element = shown.Get(struct (lines, key, library.Generation))
     member val Lines = Latest<string, string[]>(Lines.ofText)
     member val SourceHeight = 400.0f with get, set
     member val PreviewHeight = 400.0f with get, set

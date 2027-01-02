@@ -62,7 +62,7 @@ module View =
     let private preview (s: Screen) (dim: Vec2) : Scene =
         let ui = s.Ui
         let lines = s.Model.Text.Buffer.Lines
-        let document = s.Caches.Elements.Get lines
+        let document = s.Caches.Shown(s.Review.Name, lines)
         // pictures from elsewhere wait to be asked for, and the bar says so
         let waiting = (PlanPictures.waiting s.Model.Allowed document).Length
         let bar = if waiting > 0 then ui.Theme.ControlHeight + 12.0f else 0.0f

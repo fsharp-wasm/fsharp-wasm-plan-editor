@@ -350,5 +350,38 @@ let main argv =
     pictured.Dispatch LoadPictures
     check "asked for, it is allowed" (allowed().Contains "https://x.org/a.png" && not ((EditorCommands.find "view.pictures").Enabled pictured.Model))
 
+    // a plan embeds a section of another: shown and exported with it, the text keeps the name, and an edit of the other is seen
+    let downloads = Collections.Generic.Dictionary<string, string>()
+    let embedding =
+        App(text, { Effects.memory () with Download = fun name _ bytes -> downloads.[name] <- Text.Encoding.UTF8.GetString bytes })
+    // the host ticks with every frame: this is how a plan gets into the store
+    let settle () =
+        embedding.Tick 0.0
+        embedding.Tick 10000.0
+    let preview () =
+        embedding.Build(0.0f, Vec2.create 1400.0f 800.0f) |> ignore
+        embedding.Caches.Preview.Fragments |> Array.map (fun f -> f.Text) |> String.concat ""
+    let write (lines: string) =
+        embedding.Dispatch(Set(fun m -> { m with Ui = { m.Ui with Focus = Some "source" } }))
+        embedding.Dispatch(Chord "Ctrl+A")
+        embedding.Dispatch(InsertText lines)
+    embedding.Dispatch(Imported("Rollout.md", "# Rollout\n\n## Timeline\n\nFirst of May.\n\n## Risks\n\nNone."))
+    settle ()
+    let rollout = embedding.Documents |> List.find (fun d -> d.Name = "Rollout")
+    embedding.Dispatch(Imported("Summary.md", "See\n\n::: embed of=Rollout#timeline\n:::\n\n::: embed of=#mine\n:::\n\n## Mine\n\nown"))
+    let summary = embedding.Documents |> List.find (fun d -> d.Name = "Summary")
+    let shown = preview ()
+    check "an embedded section of another plan is shown" (shown.Contains "First of May." && not (shown.Contains "None."))
+    check "the text keeps the name" (embedding.Review.Lines |> Array.exists ((=) "::: embed of=Rollout#timeline") && not (embedding.Review.Lines |> Array.exists (fun l -> l.Contains "May")))
+    embedding.Dispatch DownloadWeb
+    check "and it goes out with the web page" (downloads.["Summary.html"].Contains "First of May.")
+    write (String.concat "\n" embedding.Review.Lines |> fun t -> t.Replace("own", "changed"))
+    check "a part of the same plan follows what is typed" ((preview ()).Split([| "changed" |], StringSplitOptions.None).Length > 2)
+    embedding.Dispatch(OpenDocument rollout.Id)
+    write "# Rollout\n\n## Timeline\n\nFirst of June."
+    settle ()
+    embedding.Dispatch(OpenDocument summary.Id)
+    check "an edit of the other plan is seen" ((preview ()).Contains "First of June.")
+
     printfn "%s; screenshots in %s" (if failures = 0 then "all checks passed" else sprintf "%d checks FAILED" failures) out
     if failures = 0 then 0 else 1
